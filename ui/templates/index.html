@@ -1,0 +1,2845 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AgileSprint</title>
+  <script>
+    try {
+      if (localStorage.getItem("as_dark") === "1") {
+        document.documentElement.setAttribute("data-bs-theme", "dark");
+      }
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="/static/css/app.css?v=20260717e" rel="stylesheet" />
+  <!-- CDN extras are async so a slow CDN cannot block Alpine/login -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" async></script>
+  <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js" async></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" async></script>
+</head>
+<body class="bg-body-tertiary" x-data="app()" x-init="init()">
+  <!-- .important so Bootstrap d-flex (!important) cannot keep the login screen visible after auth -->
+  <div x-show.important="!token" class="auth-screen min-vh-100 d-flex align-items-center">
+    <div class="container">
+      <div class="row justify-content-center">
+        <div class="col-xxl-8 col-xl-9 col-lg-10">
+          <div class="auth-card card border-0 overflow-hidden">
+            <div class="row g-0">
+              <!-- Brand panel -->
+              <div class="col-lg-5 auth-brand d-none d-lg-flex flex-column justify-content-between text-white p-4 p-xl-5">
+                <div>
+                  <div class="d-flex align-items-center gap-2 mb-4">
+                    <span class="auth-logo"><i class="bi bi-kanban-fill"></i></span>
+                    <span class="h4 fw-bold mb-0">AgileSprint</span>
+                  </div>
+                  <h2 class="fw-bold lh-sm mb-3">Run better sprints, ship with confidence.</h2>
+                  <p class="opacity-75 mb-0">Plan backlogs, run standups, track velocity, and keep your whole team aligned in one Scrum workspace.</p>
+                </div>
+                <ul class="auth-features list-unstyled mt-4 mb-0">
+                  <li><i class="bi bi-check-circle-fill"></i> Sprint board &amp; product backlog</li>
+                  <li><i class="bi bi-check-circle-fill"></i> Velocity &amp; burndown analytics</li>
+                  <li><i class="bi bi-check-circle-fill"></i> Standups, reviews &amp; retrospectives</li>
+                </ul>
+              </div>
+
+              <!-- Form panel -->
+              <div class="col-lg-7 p-4 p-sm-5">
+                <div class="d-flex align-items-center gap-2 mb-4 d-lg-none">
+                  <span class="sidebar-logo"><i class="bi bi-kanban-fill"></i></span>
+                  <span class="h4 fw-bold text-success mb-0">AgileSprint</span>
+                </div>
+                <div class="mb-4">
+                  <h1 class="h4 fw-bold mb-1" x-text="authMode==='login' ? 'Welcome back' : authMode==='register' ? 'Create your account' : authMode==='forgot' ? 'Reset your password' : 'Set a new password'"></h1>
+                  <p class="text-muted small mb-0" x-text="authMode==='login' ? 'Sign in to your AgileSprint workspace' : authMode==='register' ? 'Start managing sprints in minutes' : 'We will help you get back in'"></p>
+                </div>
+
+              <!-- Sign in -->
+              <form @submit.prevent="login($event)" onsubmit="return false;" x-show="authMode==='login'">
+                <div class="mb-3">
+                  <label class="form-label">Email</label>
+                  <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+                    <input class="form-control" type="email" name="email" autocomplete="username" placeholder="you@company.com" x-model="email" required />
+                  </div>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">Password</label>
+                  <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                    <input class="form-control" :type="showPassword ? 'text' : 'password'" name="password" autocomplete="current-password" placeholder="••••••••" x-model="password" required />
+                    <button class="btn btn-outline-secondary" type="button" @click="showPassword = !showPassword" :title="showPassword ? 'Hide password' : 'Show password'">
+                      <i class="bi" :class="showPassword ? 'bi-eye-slash' : 'bi-eye'"></i>
+                    </button>
+                  </div>
+                </div>
+                <div class="mb-3" x-show="mfaRequired">
+                  <label class="form-label">Authenticator code</label>
+                  <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-shield-lock"></i></span>
+                    <input class="form-control" name="mfa_code" inputmode="numeric" maxlength="6" placeholder="123456" x-model="mfaCode" />
+                  </div>
+                </div>
+                <button class="btn btn-success w-100 py-2" type="submit" :disabled="loginBusy">
+                  <span x-show="!loginBusy"><i class="bi bi-box-arrow-in-right me-1"></i> Sign in</span>
+                  <span x-show="loginBusy"><span class="spinner-border spinner-border-sm me-1"></span> Signing in…</span>
+                </button>
+                <div class="d-flex justify-content-between mt-3">
+                  <a href="#" class="small text-decoration-none" @click.prevent="authMode='forgot'; error=''">Forgot password?</a>
+                  <a href="#" class="small text-decoration-none" @click.prevent="authMode='register'; error=''">Create account</a>
+                </div>
+
+                <div class="auth-divider my-4"><span>or continue as a demo user</span></div>
+                <div class="demo-grid">
+                  <template x-for="acct in demoAccounts" :key="acct.email">
+                    <button type="button" class="demo-account" :disabled="loginBusy" @click="useDemoAccount(acct)">
+                      <span class="demo-avatar" :class="'bg-' + acct.variant" x-text="acct.initials"></span>
+                      <span class="demo-meta">
+                        <span class="demo-name" x-text="acct.name"></span>
+                        <span class="demo-role" x-text="acct.label"></span>
+                      </span>
+                      <i class="bi bi-box-arrow-in-right ms-auto text-muted"></i>
+                    </button>
+                  </template>
+                </div>
+                <p class="text-muted small text-center mt-3 mb-0">Password for all demo users: <code>admin123</code></p>
+              </form>
+
+              <!-- Register -->
+              <form @submit.prevent="register" x-show="authMode==='register'">
+                <div class="mb-3"><label class="form-label">Name</label><input class="form-control" x-model="reg.name" required /></div>
+                <div class="mb-3"><label class="form-label">Email</label><input class="form-control" type="email" x-model="reg.email" required /></div>
+                <div class="mb-3"><label class="form-label">Password</label><input class="form-control" type="password" x-model="reg.password" minlength="6" required /></div>
+                <button class="btn btn-success w-100" type="submit">Create account</button>
+                <div class="mt-3"><a href="#" class="small" @click.prevent="authMode='login'; error=''">Back to sign in</a></div>
+              </form>
+
+              <!-- Forgot password -->
+              <form @submit.prevent="forgotPassword" x-show="authMode==='forgot'">
+                <div class="mb-3"><label class="form-label">Account email</label><input class="form-control" type="email" x-model="forgotEmail" required /></div>
+                <button class="btn btn-success w-100" type="submit">Send reset link</button>
+                <div class="mt-3"><a href="#" class="small" @click.prevent="authMode='login'; error=''">Back to sign in</a></div>
+              </form>
+
+              <!-- Reset password -->
+              <form @submit.prevent="resetPassword" x-show="authMode==='reset'">
+                <div class="mb-3"><label class="form-label">Reset token</label><input class="form-control" x-model="reset.token" required /></div>
+                <div class="mb-3"><label class="form-label">New password</label><input class="form-control" type="password" x-model="reset.new_password" minlength="6" required /></div>
+                <button class="btn btn-success w-100" type="submit">Set new password</button>
+                <div class="mt-3"><a href="#" class="small" @click.prevent="authMode='login'; error=''">Back to sign in</a></div>
+              </form>
+
+                <p class="small text-success mt-3 mb-0" x-show="authMsg" x-text="authMsg"></p>
+                <p class="small text-danger mt-2 mb-0" x-show="error" x-text="error"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div x-show.important="token" x-cloak class="d-flex min-vh-100">
+    <aside class="sidebar p-3">
+      <div class="sidebar-brand d-flex align-items-center gap-2 mb-4">
+        <span class="sidebar-logo"><i class="bi bi-kanban-fill"></i></span>
+        <span class="fw-bold fs-5">AgileSprint</span>
+      </div>
+      <div class="nav flex-column gap-1">
+        <template x-for="item in visibleNav()" :key="item.id">
+          <button class="nav-link-item" :class="view===item.id && 'active'" @click="setView(item.id)">
+            <i class="nav-ico bi" :class="item.icon"></i>
+            <span x-text="item.label"></span>
+            <span class="badge rounded-pill text-bg-danger ms-auto" x-show="item.id==='notifications' && unreadCount() > 0" x-text="unreadCount()"></span>
+          </button>
+        </template>
+      </div>
+      <div class="sidebar-footer mt-auto pt-3">
+        <div class="user-card d-flex align-items-center gap-2 mb-2">
+          <span class="user-avatar" x-text="userInitials()"></span>
+          <div class="min-w-0">
+            <div class="fw-semibold text-truncate" x-text="user?.name || 'User'"></div>
+            <div class="small text-muted text-truncate" x-text="isAdmin() ? 'Administrator' : (roleLabel(myRole()) || user?.email)"></div>
+          </div>
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-outline-secondary btn-sm flex-fill" @click="toggleDarkMode()" :title="darkMode ? 'Switch to light mode' : 'Switch to dark mode'">
+            <i class="bi" :class="darkMode ? 'bi-sun-fill' : 'bi-moon-stars-fill'"></i>
+          </button>
+          <button class="btn btn-outline-danger btn-sm flex-fill" @click="logout"><i class="bi bi-box-arrow-right me-1"></i> Sign out</button>
+        </div>
+        <a class="d-block small mt-3 text-decoration-none" href="/swagger/index.html" target="_blank"><i class="bi bi-file-earmark-code me-1"></i> API Docs (Swagger)</a>
+      </div>
+    </aside>
+
+    <main class="flex-grow-1 p-4">
+      <div class="app-topbar d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <h2 class="h4 mb-0" x-text="nav.find(n=>n.id===view)?.label"></h2>
+          <div class="small text-muted d-flex align-items-center gap-1">
+            <i class="bi bi-broadcast" :class="wsStatus.includes('offline') ? 'text-secondary' : 'text-success'"></i>
+            <span x-text="wsStatus"></span>
+          </div>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+          <div class="input-group input-group-sm" style="min-width:260px">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input class="form-control" placeholder="Search everything…"
+                   x-model="searchQuery"
+                   @focus="view='search'"
+                   @input="view='search'; queueGlobalSearch()"
+                   @keydown.enter.prevent="view='search'; runGlobalSearch()">
+          </div>
+          <select class="form-select form-select-sm" style="min-width:220px" x-model.number="projectId" @change="persistProject(); refresh()">
+            <template x-for="p in projects" :key="p.id">
+              <option :value="p.id" x-text="`${p.name} (${p.key})`"></option>
+            </template>
+          </select>
+          <button class="btn btn-outline-secondary btn-sm"
+                  hx-get="/api/v1/projects"
+                  hx-headers='js:{"Authorization":"Bearer "+localStorage.getItem("as_token")}'
+                  hx-target="#htmx-projects"
+                  hx-swap="innerHTML"
+                  @click="refresh()" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+        </div>
+      </div>
+      <div id="htmx-projects" class="visually-hidden" aria-hidden="true"></div>
+
+      <div class="toast-stack" aria-live="polite">
+        <template x-for="t in toasts" :key="t.id">
+          <div class="toast-item shadow-sm border-start border-4 border-success bg-white">
+            <div class="small text-uppercase text-muted" x-text="notifKindLabel(t.kind)"></div>
+            <strong class="d-block" x-text="t.title"></strong>
+            <div class="small text-muted" x-text="t.message"></div>
+          </div>
+        </template>
+      </div>
+
+      <div x-show="view==='search'">
+        <div class="card shadow-sm mb-3">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+              <div>
+                <h2 class="h5 mb-1">Global Search</h2>
+                <p class="small text-muted mb-0">Search projects, stories, tasks, users, sprints, and comments you can access.</p>
+              </div>
+              <span class="badge text-bg-light border" x-show="searchQuery.trim().length >= 2"
+                    x-text="searchLoading ? 'Searching…' : searchData.total + ' results'"></span>
+            </div>
+            <div class="input-group mt-3">
+              <input class="form-control" placeholder="Enter at least 2 characters"
+                     x-model="searchQuery"
+                     @input="queueGlobalSearch()"
+                     @keydown.enter.prevent="runGlobalSearch()">
+              <button class="btn btn-success" :disabled="searchQuery.trim().length < 2 || searchLoading"
+                      @click="runGlobalSearch()">Search</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="alert alert-light border" x-show="searchQuery.trim().length < 2">
+          Enter a project name, work-item key, title, user, sprint goal, or comment text.
+        </div>
+
+        <template x-if="searchQuery.trim().length >= 2">
+          <div>
+            <ul class="nav nav-pills flex-wrap gap-1 mb-3">
+              <template x-for="type in ['all','project','story','task','user','sprint','comment']" :key="type">
+                <li class="nav-item">
+                  <button type="button" class="nav-link"
+                          :class="searchType===type && 'active'"
+                          @click="searchType=type">
+                    <span x-text="type==='all' ? 'All' : searchTypeLabel(type) + 's'"></span>
+                    <span class="badge ms-1"
+                          :class="searchType===type ? 'text-bg-light' : 'text-bg-secondary'"
+                          x-text="searchTypeCount(type)"></span>
+                  </button>
+                </li>
+              </template>
+            </ul>
+
+            <div class="card shadow-sm">
+              <div class="list-group list-group-flush">
+                <template x-for="r in searchResults()" :key="r.type + '-' + r.id">
+                  <button type="button"
+                          class="list-group-item list-group-item-action d-flex justify-content-between align-items-start gap-3"
+                          @click="openSearchResult(r)">
+                    <div>
+                      <div class="d-flex gap-2 align-items-center">
+                        <span class="badge text-bg-success" x-text="searchTypeLabel(r.type)"></span>
+                        <strong x-text="r.title"></strong>
+                      </div>
+                      <div class="small text-muted mt-1" x-text="r.subtitle"></div>
+                    </div>
+                    <div class="small text-muted text-end" x-show="r.project_name">
+                      <span x-text="r.project_name"></span>
+                    </div>
+                  </button>
+                </template>
+                <div class="list-group-item text-center text-muted py-4"
+                     x-show="!searchLoading && !searchResults().length">
+                  No matching results.
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <div x-show="view==='dashboard'">
+        <div class="dashboard-hero card border-0 shadow-sm mb-3">
+          <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+              <div class="text-muted small">After login</div>
+              <h1 class="h3 mb-1">Welcome <span x-text="firstName()"></span></h1>
+              <p class="mb-0 text-muted" x-text="projects.find(p=>p.id===projectId)?.name || 'Choose a project'"></p>
+            </div>
+            <div class="text-md-end">
+              <div class="text-muted small">Sprint Health</div>
+              <span class="badge fs-6" :class="dashboard.healthClass" x-text="dashboard.health"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-lg-4">
+            <div class="card h-100">
+              <div class="card-body">
+                <div class="text-muted small">Today's Sprint</div>
+                <h3 class="h5 mb-1" x-text="dashboard.activeSprint?.name || 'No active sprint'"></h3>
+                <p class="small text-muted mb-2" x-text="dashboard.activeSprint?.goal || 'No sprint goal set'"></p>
+                <div class="d-flex justify-content-between small">
+                  <span x-text="dashboard.activeSprint ? `${formatDate(dashboard.activeSprint.start_date)} - ${formatDate(dashboard.activeSprint.end_date)}` : 'Create or start a sprint'"></span>
+                  <strong x-text="daysLeft(dashboard.activeSprint?.end_date)"></strong>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-4">
+            <div class="card h-100">
+              <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                  <div class="text-muted small">Sprint Progress</div>
+                  <strong x-text="dashboard.progress + '%'"></strong>
+                </div>
+                <div class="progress mt-2 mb-2" style="height: 12px">
+                  <div class="progress-bar bg-success" :style="`width:${dashboard.progress}%`"></div>
+                </div>
+                <div class="small text-muted" x-text="`${dashboard.completedStories.length} of ${dashboard.sprintItems.filter(i=>i.type==='story'||i.type==='bug').length} stories/bugs completed`"></div>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-4">
+            <div class="card h-100">
+              <div class="card-body">
+                <div class="text-muted small">Average Velocity</div>
+                <div class="fs-3" x-text="(report?.velocity_avg ?? 0).toFixed?.(1) ?? '0.0'"></div>
+                <div class="small text-muted">pts / completed sprint</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-4"><div class="card stat-card h-100"><div class="card-body"><div class="text-muted small">Pending Stories</div><div class="fs-3" x-text="dashboard.pendingStories.length"></div></div></div></div>
+          <div class="col-md-4"><div class="card stat-card h-100"><div class="card-body"><div class="text-muted small">Completed Stories</div><div class="fs-3 text-success" x-text="dashboard.completedStories.length"></div></div></div></div>
+          <div class="col-md-4"><div class="card stat-card h-100"><div class="card-body"><div class="text-muted small">Blocked Stories</div><div class="fs-3 text-danger" x-text="dashboard.blockedStories.length"></div></div></div></div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-lg-6">
+            <div class="card h-100">
+              <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <h3 class="h6 mb-0">Burndown Chart</h3>
+                  <span class="small text-muted" x-text="'Remaining Work: ' + (dashboard.burndownMeta?.remaining_work ?? 0) + ' pts'"></span>
+                </div>
+                <div class="chart-box"><canvas id="dashboardBurndownChart"></canvas></div>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-6">
+            <div class="card h-100">
+              <div class="card-body">
+                <h3 class="h6">Velocity Chart</h3>
+                <p class="small text-muted mb-2">Sprint 1 · Sprint 2 · Sprint 3 · Sprint 4</p>
+                <div class="chart-box"><canvas id="dashboardVelocityChart"></canvas></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-xl-4">
+            <div class="card h-100">
+              <div class="card-body">
+                <h3 class="h6">Recent Activities</h3>
+                <template x-for="a in dashboard.recentActivities" :key="a.id">
+                  <div class="border-bottom py-2 small">
+                    <strong x-text="a.actor?.name || 'System'"></strong>
+                    <span x-text="' ' + String(a.action || '').replace(/_/g, ' ') + ' '"></span>
+                    <span class="text-muted" x-text="a.details"></span>
+                  </div>
+                </template>
+                <p class="small text-muted mb-0" x-show="!dashboard.recentActivities.length">No recent activity.</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-xl-4">
+            <div class="card h-100">
+              <div class="card-body">
+                <h3 class="h6">Notifications</h3>
+                <template x-for="n in notifications.slice(0,5)" :key="n.id">
+                  <div class="border-bottom py-2 small">
+                    <span class="badge text-bg-light border me-1" x-text="notifKindLabel(n.kind)"></span>
+                    <strong x-text="n.title"></strong>
+                    <div class="text-muted" x-text="n.message"></div>
+                  </div>
+                </template>
+                <p class="small text-muted mb-0" x-show="!notifications.length">No notifications.</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-xl-4">
+            <div class="card h-100">
+              <div class="card-body">
+                <h3 class="h6">Upcoming Meetings</h3>
+                <template x-for="m in dashboard.upcomingMeetings" :key="m.title">
+                  <div class="border-bottom py-2 small">
+                    <div class="d-flex justify-content-between">
+                      <strong x-text="m.title"></strong>
+                      <span class="text-muted" x-text="m.when"></span>
+                    </div>
+                    <div class="text-muted" x-text="m.note"></div>
+                  </div>
+                </template>
+                <p class="small text-muted mb-0" x-show="!dashboard.upcomingMeetings.length">No upcoming meetings.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div x-show="view==='projects'">
+        <div class="row g-3 mb-3">
+          <div class="col-lg-5">
+            <div class="card h-100">
+              <div class="card-body">
+                <h3 class="h6">Create Project</h3>
+                <form class="row g-2" @submit.prevent="createProject">
+                  <div class="col-12">
+                    <select class="form-select form-select-sm" x-model.number="projectForm.organization_id" required>
+                      <option value="0">Organization</option>
+                      <template x-for="o in orgs" :key="o.id">
+                        <option :value="o.id" x-text="o.name"></option>
+                      </template>
+                    </select>
+                  </div>
+                  <div class="col-8"><input class="form-control form-control-sm" placeholder="Project name" x-model="projectForm.name" required /></div>
+                  <div class="col-4"><input class="form-control form-control-sm" placeholder="KEY" x-model="projectForm.key" maxlength="10" /></div>
+                  <div class="col-12"><input class="form-control form-control-sm" placeholder="Description" x-model="projectForm.description" /></div>
+                  <div class="col-6">
+                    <select class="form-select form-select-sm" x-model="projectForm.board_type">
+                      <option value="scrum">Scrum</option>
+                      <option value="kanban">Kanban</option>
+                    </select>
+                  </div>
+                  <div class="col-6"><input class="form-control form-control-sm" placeholder="Scrum Master email" x-model="projectForm.scrum_master_email" /></div>
+                  <div class="col-12"><input class="form-control form-control-sm" placeholder="Product Owner email" x-model="projectForm.product_owner_email" /></div>
+                  <div class="col-12"><button class="btn btn-success btn-sm w-100">Create project</button></div>
+                </form>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-7">
+            <div class="card h-100">
+              <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <h3 class="h6 mb-0">Projects</h3>
+                  <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="showArchived" x-model="showArchived" @change="loadProjectsView()" />
+                    <label class="form-check-label small" for="showArchived">Show archived</label>
+                  </div>
+                </div>
+                <div class="table-responsive">
+                  <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Name</th><th>SM</th><th>PO</th><th>Team</th><th></th></tr></thead>
+                    <tbody>
+                      <template x-for="p in projects" :key="p.id">
+                        <tr :class="p.id===projectId ? 'table-success' : ''">
+                          <td>
+                            <button class="btn btn-link btn-sm p-0 text-start" @click="projectId=p.id; persistProject(); loadProjectsView()">
+                              <strong x-text="p.name"></strong>
+                              <span class="text-muted" x-text="' ('+p.key+')'"></span>
+                            </button>
+                            <div class="small text-muted" x-text="p.description"></div>
+                            <span class="badge text-bg-secondary" x-show="p.archived_at">Archived</span>
+                          </td>
+                          <td class="small" x-text="projectSM(p)"></td>
+                          <td class="small" x-text="projectPO(p)"></td>
+                          <td class="small" x-text="(p.members||[]).length"></td>
+                          <td class="text-nowrap">
+                            <button class="btn btn-outline-secondary btn-xs" x-show="isSM() && !p.archived_at" @click="startEditProject(p)">Edit</button>
+                            <button class="btn btn-outline-danger btn-xs" x-show="isSM() && !p.archived_at" @click="archiveProject(p.id)">Archive</button>
+                            <button class="btn btn-outline-success btn-xs" x-show="isSM() && p.archived_at" @click="unarchiveProject(p.id)">Restore</button>
+                          </td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <template x-if="editingProject">
+        <div class="card mb-3">
+          <div class="card-body">
+            <h3 class="h6">Edit Project</h3>
+            <form class="row g-2" @submit.prevent="saveProject">
+              <div class="col-md-4"><input class="form-control" x-model="editingProject.name" required /></div>
+              <div class="col-md-4"><input class="form-control" x-model="editingProject.description" /></div>
+              <div class="col-md-2">
+                <select class="form-select" x-model="editingProject.board_type">
+                  <option value="scrum">Scrum</option>
+                  <option value="kanban">Kanban</option>
+                </select>
+              </div>
+              <div class="col-md-2 d-flex gap-2">
+                <button class="btn btn-success w-100">Save</button>
+                <button type="button" class="btn btn-outline-secondary" @click="editingProject=null">Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        </template>
+
+        <div class="row g-3" x-show="projectId">
+          <div class="col-lg-6">
+            <div class="card h-100">
+              <div class="card-body">
+                <h3 class="h6">Scrum Master & Product Owner</h3>
+                <form class="row g-2 mb-2" @submit.prevent="assignProjectSM" x-show="isSM()">
+                  <div class="col-8"><input class="form-control form-control-sm" placeholder="Scrum Master email" x-model="roleAssign.scrum_master_email" required /></div>
+                  <div class="col-4"><button class="btn btn-sm btn-outline-success w-100">Set SM</button></div>
+                </form>
+                <form class="row g-2" @submit.prevent="assignProjectPO" x-show="isSM()">
+                  <div class="col-8"><input class="form-control form-control-sm" placeholder="Product Owner email" x-model="roleAssign.product_owner_email" required /></div>
+                  <div class="col-4"><button class="btn btn-sm btn-outline-success w-100">Set PO</button></div>
+                </form>
+                <p class="small text-muted mt-2 mb-0" x-show="!isSM()">Only the Scrum Master can assign SM / PO.</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-6">
+            <div class="card h-100">
+              <div class="card-body">
+                <h3 class="h6">Team Members</h3>
+                <form class="row g-2 mb-2" @submit.prevent="addMember" x-show="isSM()">
+                  <div class="col-5"><input class="form-control form-control-sm" placeholder="Email" x-model="memberEmail" required /></div>
+                  <div class="col-4">
+                    <select class="form-select form-select-sm" x-model="memberRole">
+                      <option value="developer">Developer</option>
+                      <option value="product_owner">Product Owner</option>
+                      <option value="scrum_master">Scrum Master</option>
+                    </select>
+                  </div>
+                  <div class="col-3"><button class="btn btn-sm btn-success w-100">Add</button></div>
+                </form>
+                <table class="table table-sm mb-0">
+                  <thead><tr><th>Name</th><th>Role</th><th></th></tr></thead>
+                  <tbody>
+                    <template x-for="m in members" :key="m.id">
+                      <tr>
+                        <td>
+                          <div x-text="m.user?.name"></div>
+                          <div class="small text-muted" x-text="m.user?.email"></div>
+                        </td>
+                        <td>
+                          <select class="form-select form-select-sm" x-model="m.role" x-show="isSM()"
+                                  @change="api(`/project-members/${m.id}`,{method:'PATCH',body:JSON.stringify({role:m.role})}).then(()=>loadProjectsView())">
+                            <option value="developer">Developer</option>
+                            <option value="product_owner">Product Owner</option>
+                            <option value="scrum_master">Scrum Master</option>
+                          </select>
+                          <span x-show="!isSM()" x-text="m.role"></span>
+                        </td>
+                        <td>
+                          <button class="btn btn-outline-danger btn-xs" x-show="isSM()"
+                                  @click="api(`/project-members/${m.id}`,{method:'DELETE'}).then(()=>loadProjectsView())">Remove</button>
+                        </td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div x-show="view==='backlog'">
+        <p class="small text-muted" x-show="!canManageBacklog()">Backlog items are created by the Product Owner or Scrum Master.</p>
+        <form class="card card-body mb-3" @submit.prevent="createWorkItem" x-show="canManageBacklog()">
+          <div class="row g-2">
+            <div class="col-md-2">
+              <select class="form-select" x-model="newItem.type">
+                <option value="epic">Epic</option>
+                <option value="story">User Story</option>
+                <option value="bug">Bug</option>
+                <option value="task">Task</option>
+              </select>
+            </div>
+            <div class="col-md-4"><input class="form-control" placeholder="Title" x-model="newItem.title" required /></div>
+            <div class="col-md-2">
+              <select class="form-select" x-model="newItem.priority">
+                <option value="lowest">Lowest</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="highest">Highest</option>
+              </select>
+            </div>
+            <div class="col-md-2"><input class="form-control" type="number" min="0" placeholder="Points" x-model.number="newItem.story_points" /></div>
+            <div class="col-md-2">
+              <select class="form-select" x-model.number="newItem.parent_id" x-show="newItem.type==='story'">
+                <option :value="null">Parent epic</option>
+                <template x-for="e in backlogEpics()" :key="e.id">
+                  <option :value="e.id" x-text="e.key + ' ' + e.title"></option>
+                </template>
+              </select>
+            </div>
+            <div class="col-md-6"><input class="form-control" placeholder="Labels (comma-separated)" x-model="newItem.labels" /></div>
+            <div class="col-md-6"><textarea class="form-control" rows="1" placeholder="Description" x-model="newItem.description"></textarea></div>
+            <div class="col-md-10"><textarea class="form-control" rows="2" placeholder="Acceptance criteria" x-model="newItem.acceptance_criteria" x-show="newItem.type==='story' || newItem.type==='bug'"></textarea></div>
+            <div class="col-md-2"><button class="btn btn-success w-100 h-100">Add</button></div>
+          </div>
+        </form>
+
+        <div class="row g-3">
+          <div class="col-lg-7">
+            <div class="table-responsive card"><table class="table table-hover mb-0">
+              <thead><tr><th>Key</th><th>Type</th><th>Title</th><th>Pts</th><th>Priority</th><th>Labels</th></tr></thead>
+              <tbody>
+                <template x-for="row in backlogTree()" :key="row.item.id">
+                  <tr role="button" @click="openBacklogItem(row.item.id)"
+                      :class="selectedItem?.id===row.item.id ? 'table-success' : (row.item.type==='epic' ? 'table-light fw-semibold' : '')">
+                    <td>
+                      <span x-show="row.depth" class="text-muted me-1">↳</span>
+                      <span x-text="row.item.key"></span>
+                    </td>
+                    <td><span class="badge" :class="row.item.type==='epic' ? 'text-bg-success' : 'text-bg-secondary'" x-text="row.item.type"></span></td>
+                    <td>
+                      <span :class="row.depth ? 'ps-2' : ''" x-text="row.item.title"></span>
+                      <span class="badge text-bg-light border ms-1" x-show="row.item.status && row.item.status!=='backlog'" x-text="row.item.status"></span>
+                    </td>
+                    <td x-text="row.item.story_points || (row.item.type==='epic' ? '—' : 0)"></td>
+                    <td x-text="row.item.priority"></td>
+                    <td>
+                      <template x-for="lb in labelList(row.item.labels)" :key="lb">
+                        <span class="badge text-bg-light border me-1" x-text="lb"></span>
+                      </template>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table></div>
+          </div>
+          <div class="col-lg-5">
+            <template x-if="selectedItem">
+            <div class="card">
+              <div class="card-body">
+                <div class="d-flex justify-content-between">
+                  <h3 class="h6 mb-0" x-text="selectedItem.key"></h3>
+                  <button class="btn-close" @click="selectedItem=null"></button>
+                </div>
+                <input class="form-control form-control-sm my-2" x-model="selectedItem.title" :disabled="!canManageBacklog()" />
+                <div class="row g-2 mb-2">
+                  <div class="col-6">
+                    <select class="form-select form-select-sm" x-model="selectedItem.priority" :disabled="!canManageBacklog()">
+                      <option value="lowest">Lowest</option>
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                      <option value="highest">Highest</option>
+                    </select>
+                  </div>
+                  <div class="col-6"><input class="form-control form-control-sm" type="number" x-model.number="selectedItem.story_points" :disabled="!canManageBacklog()" /></div>
+                </div>
+                <input class="form-control form-control-sm mb-2" placeholder="Labels" x-model="selectedItem.labels" :disabled="!canManageBacklog()" />
+                <textarea class="form-control form-control-sm mb-2" rows="2" placeholder="Description" x-model="selectedItem.description" :disabled="!canManageBacklog()"></textarea>
+                <label class="form-label small mb-1">Acceptance Criteria</label>
+                <textarea class="form-control form-control-sm mb-2" rows="3" x-model="selectedItem.acceptance_criteria" :disabled="!canManageBacklog()"></textarea>
+                <button class="btn btn-sm btn-success mb-3" x-show="canManageBacklog()" @click="saveSelectedItem">Save story</button>
+
+                <h4 class="h6">Comments</h4>
+                <template x-for="c in (selectedItem.comments||[])" :key="c.id">
+                  <div class="border-bottom py-2 small">
+                    <strong x-text="c.author?.name"></strong>
+                    <span class="text-muted" x-text="' · '+new Date(c.created_at).toLocaleString()"></span>
+                    <div x-text="c.body"></div>
+                  </div>
+                </template>
+                <form class="input-group input-group-sm my-2" @submit.prevent="addComment">
+                  <input class="form-control" placeholder="Add a comment" x-model="commentBody" />
+                  <button class="btn btn-outline-success">Post</button>
+                </form>
+
+                <h4 class="h6 mt-3">Attachments</h4>
+                <template x-for="a in (selectedItem.attachments||[])" :key="a.id">
+                  <div class="d-flex justify-content-between align-items-center border-bottom py-2 small">
+                    <a :href="a.url" target="_blank" x-text="a.filename"></a>
+                    <button class="btn btn-outline-danger btn-xs" @click="deleteAttachment(a.id)">Remove</button>
+                  </div>
+                </template>
+                <div class="mt-2">
+                  <input class="form-control form-control-sm mb-2" type="file" @change="uploadAttachment($event)" />
+                  <form class="row g-1" @submit.prevent="addAttachmentURL">
+                    <div class="col-5"><input class="form-control form-control-sm" placeholder="Filename" x-model="attachmentURL.filename" required /></div>
+                    <div class="col-5"><input class="form-control form-control-sm" placeholder="URL" x-model="attachmentURL.url" required /></div>
+                    <div class="col-2"><button class="btn btn-sm btn-outline-secondary w-100">Link</button></div>
+                  </form>
+                </div>
+              </div>
+            </div>
+            </template>
+            <div class="card" x-show="!selectedItem">
+              <div class="card-body text-muted small">Select a backlog item to view acceptance criteria, comments, and attachments.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div x-show="view==='board'">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <p class="small text-muted mb-0" x-show="activeSprintId">Drag and drop cards between columns. Dropping from Backlog into To Do+ adds the item to the active sprint.</p>
+          <p class="small text-warning mb-0" x-show="!activeSprintId">No active sprint — start a sprint to use the full Sprint Board.</p>
+        </div>
+        <div class="row g-2 board-row">
+          <template x-for="col in columns" :key="col">
+            <div class="col">
+              <div class="card h-100" :class="dragOverCol===col ? 'board-col-active' : ''">
+                <div class="card-header py-2 small text-uppercase fw-semibold d-flex justify-content-between">
+                  <span x-text="columnLabels[col] || col"></span>
+                  <span class="badge text-bg-light border" x-text="(board[col] || []).length"></span>
+                </div>
+                <div class="card-body p-2 board-col"
+                     @dragover="onDragOver($event, col)"
+                     @dragenter.prevent="dragOverCol = col"
+                     @dragleave="onDragLeave($event, col)"
+                     @drop="dropCard($event, col)">
+                  <template x-for="card in (board[col] || [])" :key="card.id">
+                    <div class="card mb-2 shadow-sm board-card"
+                         :class="dragId===card.id ? 'is-dragging' : ''"
+                         draggable="true"
+                         @dragstart="onDragStart($event, card)"
+                         @dragend="onDragEnd($event)">
+                      <div class="card-body p-2">
+                        <div class="d-flex justify-content-between">
+                          <span class="small text-success fw-semibold" x-text="card.key"></span>
+                          <span class="badge text-bg-success" x-show="card.accepted" title="Accepted by Product Owner">✓ accepted</span>
+                        </div>
+                        <div class="small" x-text="card.title"></div>
+                        <div class="d-flex justify-content-between small text-muted mt-1">
+                          <span x-text="(card.story_points||0)+' pts'"></span>
+                          <span x-text="card.assignee?.name || 'Unassigned'"></span>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1 mt-2 board-card-actions">
+                          <button type="button" class="btn btn-outline-secondary btn-xs" x-show="isSM()" @click.stop="assignItem(card)">Assign</button>
+                          <button type="button" class="btn btn-outline-secondary btn-xs" @click.stop="openLogWork(card)" data-bs-toggle="modal" data-bs-target="#logWorkModal">Log</button>
+                          <button type="button" class="btn btn-outline-success btn-xs" x-show="card.status!=='done'" @click.stop="completeItem(card)">Complete</button>
+                          <button type="button" class="btn btn-xs" :class="card.accepted ? 'btn-outline-danger' : 'btn-outline-success'" x-show="isPO() && (card.type==='story' || card.type==='bug')" @click.stop="acceptItem(card)" x-text="card.accepted ? 'Revoke' : 'Accept'"></button>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+                  <div class="board-col-empty small text-muted text-center py-4" x-show="!(board[col] || []).length">
+                    Drop here
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <div x-show="view==='tasks'">
+        <div class="row g-3">
+          <div class="col-lg-4">
+            <div class="card shadow-sm mb-3">
+              <div class="card-header py-2 fw-semibold">Create Task</div>
+              <div class="card-body">
+                <div class="mb-2">
+                  <label class="form-label small">Title</label>
+                  <input class="form-control form-control-sm" x-model="newTask.title" placeholder="Task title">
+                </div>
+                <div class="mb-2">
+                  <label class="form-label small">Description</label>
+                  <textarea class="form-control form-control-sm" rows="2" x-model="newTask.description"></textarea>
+                </div>
+                <div class="row g-2">
+                  <div class="col-6 mb-2">
+                    <label class="form-label small">Type</label>
+                    <select class="form-select form-select-sm" x-model="newTask.type">
+                      <option value="task">Task</option>
+                      <option value="bug">Bug</option>
+                      <option value="story">Story</option>
+                    </select>
+                  </div>
+                  <div class="col-6 mb-2">
+                    <label class="form-label small">Priority</label>
+                    <select class="form-select form-select-sm" x-model="newTask.priority">
+                      <option value="lowest">Lowest</option>
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                      <option value="highest">Highest</option>
+                    </select>
+                  </div>
+                  <div class="col-6 mb-2">
+                    <label class="form-label small">Status</label>
+                    <select class="form-select form-select-sm" x-model="newTask.status">
+                      <template x-for="c in columns" :key="c">
+                        <option :value="c" x-text="columnLabels[c] || c"></option>
+                      </template>
+                    </select>
+                  </div>
+                  <div class="col-6 mb-2">
+                    <label class="form-label small">Estimate (h)</label>
+                    <input type="number" min="0" step="0.5" class="form-control form-control-sm" x-model="newTask.estimate_hours">
+                  </div>
+                  <div class="col-12 mb-2">
+                    <label class="form-label small">Assignee</label>
+                    <select class="form-select form-select-sm" x-model="newTask.assignee_id">
+                      <option value="">Unassigned</option>
+                      <template x-for="m in members" :key="m.id">
+                        <option :value="m.user_id" x-text="m.user?.name || m.user?.email"></option>
+                      </template>
+                    </select>
+                  </div>
+                </div>
+                <button class="btn btn-primary btn-sm w-100" @click="createTask()">Add Task</button>
+              </div>
+            </div>
+
+            <div class="card shadow-sm">
+              <div class="card-header py-2 fw-semibold">Filters</div>
+              <div class="card-body">
+                <div class="mb-2">
+                  <label class="form-label small">Type</label>
+                  <select class="form-select form-select-sm" x-model="taskFilter.type" @change="loadTasks()">
+                    <option value="">All</option>
+                    <option value="task">Task</option>
+                    <option value="bug">Bug</option>
+                    <option value="story">Story</option>
+                    <option value="epic">Epic</option>
+                  </select>
+                </div>
+                <div class="mb-2">
+                  <label class="form-label small">Status</label>
+                  <select class="form-select form-select-sm" x-model="taskFilter.status" @change="loadTasks()">
+                    <option value="">All</option>
+                    <template x-for="c in columns" :key="c">
+                      <option :value="c" x-text="columnLabels[c] || c"></option>
+                    </template>
+                  </select>
+                </div>
+                <div class="mb-1">
+                  <label class="form-label small">Assignee</label>
+                  <select class="form-select form-select-sm" x-model="taskFilter.assignee_id" @change="loadTasks()">
+                    <option value="">Everyone</option>
+                    <template x-for="m in members" :key="m.id">
+                      <option :value="m.user_id" x-text="m.user?.name || m.user?.email"></option>
+                    </template>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-lg-8">
+            <div class="card shadow-sm">
+              <div class="card-header py-2 fw-semibold d-flex justify-content-between">
+                <span>Tasks</span>
+                <span class="badge text-bg-light border" x-text="tasks.length + ' items'"></span>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>Key</th>
+                      <th>Title</th>
+                      <th>Priority</th>
+                      <th>Status</th>
+                      <th>Assignee</th>
+                      <th class="text-end">Est.</th>
+                      <th class="text-end">Actual</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="t in tasks" :key="t.id">
+                      <tr style="cursor:pointer" @click="openBacklogItem(t.id)">
+                        <td class="small text-success fw-semibold" x-text="t.key"></td>
+                        <td x-text="t.title"></td>
+                        <td><span class="badge text-bg-secondary text-capitalize" x-text="t.priority"></span></td>
+                        <td><span class="badge text-bg-light border" x-text="columnLabels[t.status] || t.status"></span></td>
+                        <td class="small" x-text="t.assignee?.name || 'Unassigned'"></td>
+                        <td class="text-end small" x-text="(t.estimate_hours||0)+'h'"></td>
+                        <td class="text-end small" x-text="(t.logged_hours||0)+'h'"></td>
+                      </tr>
+                    </template>
+                    <tr x-show="!tasks.length">
+                      <td colspan="7" class="text-center text-muted py-4">No tasks yet.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <template x-if="selectedItem">
+              <div class="card shadow-sm mt-3">
+                <div class="card-header py-2 fw-semibold d-flex justify-content-between">
+                  <span x-text="selectedItem.key + ' · ' + selectedItem.title"></span>
+                  <button type="button" class="btn-close" @click="selectedItem=null"></button>
+                </div>
+                <div class="card-body">
+                  <div class="row g-2">
+                    <div class="col-12">
+                      <label class="form-label small">Title</label>
+                      <input class="form-control form-control-sm" x-model="selectedItem.title">
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label small">Description</label>
+                      <textarea class="form-control form-control-sm" rows="2" x-model="selectedItem.description"></textarea>
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label small">Priority</label>
+                      <select class="form-select form-select-sm" x-model="selectedItem.priority">
+                        <option value="lowest">Lowest</option>
+                        <option value="low">Low</option>
+                        <option value="medium">Medium</option>
+                        <option value="high">High</option>
+                        <option value="highest">Highest</option>
+                      </select>
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label small">Status</label>
+                      <select class="form-select form-select-sm" x-model="selectedItem.status">
+                        <template x-for="c in columns" :key="c">
+                          <option :value="c" x-text="columnLabels[c] || c"></option>
+                        </template>
+                      </select>
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label small">Assignee</label>
+                      <select class="form-select form-select-sm" x-model="selectedItem.assignee_id">
+                        <option value="">Unassigned</option>
+                        <template x-for="m in members" :key="m.id">
+                          <option :value="m.user_id" x-text="m.user?.name || m.user?.email"></option>
+                        </template>
+                      </select>
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label small">Estimate (h)</label>
+                      <input type="number" min="0" step="0.5" class="form-control form-control-sm" x-model="selectedItem.estimate_hours">
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label small">Actual Time (h)</label>
+                      <input class="form-control form-control-sm" :value="(selectedItem.logged_hours||0)" readonly>
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end gap-2">
+                      <button class="btn btn-primary btn-sm flex-fill" @click="saveTaskDetail()">Save</button>
+                      <button class="btn btn-outline-danger btn-sm" x-show="canManageBacklog()" @click="deleteSelectedTask()">Delete</button>
+                      <button class="btn btn-outline-secondary btn-sm" @click="openLogWork(selectedItem)" data-bs-toggle="modal" data-bs-target="#logWorkModal">Log</button>
+                    </div>
+                  </div>
+
+                  <hr>
+                  <h6 class="small text-uppercase text-muted">Comments</h6>
+                  <template x-for="cm in (selectedItem.comments || [])" :key="cm.id">
+                    <div class="border rounded p-2 mb-2">
+                      <div class="small fw-semibold" x-text="cm.author?.name || 'User'"></div>
+                      <div class="small" x-text="cm.body"></div>
+                    </div>
+                  </template>
+                  <p class="small text-muted" x-show="!(selectedItem.comments || []).length">No comments yet.</p>
+                  <div class="input-group input-group-sm mb-3">
+                    <input class="form-control" placeholder="Add a comment" x-model="commentBody" @keydown.enter="addComment()">
+                    <button class="btn btn-outline-primary" @click="addComment()">Comment</button>
+                  </div>
+
+                  <h6 class="small text-uppercase text-muted">Attachments</h6>
+                  <template x-for="at in (selectedItem.attachments || [])" :key="at.id">
+                    <div class="d-flex justify-content-between align-items-center small border rounded p-2 mb-2">
+                      <a :href="at.url" target="_blank" x-text="at.filename || at.url"></a>
+                      <button type="button" class="btn btn-outline-danger btn-xs" @click="deleteAttachment(at.id)">Remove</button>
+                    </div>
+                  </template>
+                  <p class="small text-muted" x-show="!(selectedItem.attachments || []).length">No attachments.</p>
+                  <input type="file" class="form-control form-control-sm mb-2" @change="uploadAttachment($event)">
+                  <div class="input-group input-group-sm">
+                    <input class="form-control" placeholder="Attachment URL" x-model="attachmentURL.url">
+                    <input class="form-control" placeholder="Label" x-model="attachmentURL.filename">
+                    <button class="btn btn-outline-primary" @click="addAttachmentURL()">Add</button>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <div x-show="view==='sprints'">
+        <p class="small text-muted" x-show="!isSM()">Sprint creation and planning is handled by the Scrum Master.</p>
+        <form class="card card-body mb-3" @submit.prevent="createSprint" x-show="isSM()">
+          <h3 class="h6">Sprint Creation</h3>
+          <div class="row g-2">
+            <div class="col-md-4">
+              <label class="form-label small">Sprint Name</label>
+              <input class="form-control" placeholder="Sprint 3" x-model="newSprint.name" required />
+            </div>
+            <div class="col-md-8">
+              <label class="form-label small">Sprint Goal</label>
+              <input class="form-control" placeholder="What should this sprint achieve?" x-model="newSprint.goal" />
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small">Duration (days)</label>
+              <input class="form-control" type="number" min="1" x-model.number="newSprint.duration_days" @change="setSprintEndFromDuration()" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small">Start Date</label>
+              <input class="form-control" type="date" x-model="newSprint.start_date" @change="setSprintEndFromDuration()" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small">End Date</label>
+              <input class="form-control" type="date" x-model="newSprint.end_date" @change="setSprintDurationFromDates()" />
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small">Capacity</label>
+              <input class="form-control" type="number" min="0" placeholder="40" x-model.number="newSprint.capacity" />
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+              <button class="btn btn-success w-100">Create</button>
+            </div>
+            <div class="col-12">
+              <label class="form-label small">Team Members</label>
+              <div class="d-flex flex-wrap gap-2">
+                <template x-for="m in members" :key="m.id">
+                  <label class="border rounded px-2 py-1 small bg-white">
+                    <input class="form-check-input me-1" type="checkbox"
+                           :checked="sprintMemberChecked(m.user_id)"
+                           @change="toggleSprintMember(m.user_id, $event.target.checked)" />
+                    <span x-text="m.user?.name"></span>
+                    <span class="text-muted" x-text="' · '+m.role"></span>
+                  </label>
+                </template>
+              </div>
+              <div class="small text-muted mt-1" x-show="!members.length">Add project team members before selecting sprint members.</div>
+            </div>
+          </div>
+        </form>
+        <div class="row g-3">
+          <template x-for="s in sprints" :key="s.id">
+            <div class="col-md-6">
+              <div class="card h-100">
+                <div class="card-body">
+                  <div class="d-flex justify-content-between">
+                    <h3 class="h6 mb-1" x-text="s.name"></h3>
+                    <span class="badge text-bg-light border" x-text="s.status"></span>
+                  </div>
+                  <p class="small text-muted" x-text="s.goal"></p>
+                  <div class="row g-2 small text-muted mb-2">
+                    <div class="col-6"><strong>Duration:</strong> <span x-text="(s.duration_days || 0) + ' days'"></span></div>
+                    <div class="col-6"><strong>Capacity:</strong> <span x-text="s.capacity || 0"></span></div>
+                    <div class="col-6"><strong>Start:</strong> <span x-text="formatDate(s.start_date)"></span></div>
+                    <div class="col-6"><strong>End:</strong> <span x-text="formatDate(s.end_date)"></span></div>
+                  </div>
+                  <div class="mb-2">
+                    <div class="small fw-semibold">Team Members</div>
+                    <template x-for="tm in (s.members || [])" :key="tm.id">
+                      <span class="badge text-bg-light border me-1" x-text="tm.user?.name"></span>
+                    </template>
+                    <span class="small text-muted" x-show="!(s.members || []).length">No sprint team selected</span>
+                  </div>
+                  <div class="d-flex gap-2 flex-wrap">
+                    <button class="btn btn-sm btn-success" x-show="isSM() && s.status==='planned'" @click="startSprint(s.id)">Start Sprint</button>
+                    <button class="btn btn-sm btn-outline-success" x-show="isSM() && s.status==='active'" @click="completeSprint(s.id)">Complete Sprint</button>
+                    <button class="btn btn-sm btn-outline-danger" x-show="isSM() && (s.status==='planned' || s.status==='active')" @click="cancelSprint(s.id)">Cancel Sprint</button>
+                    <button class="btn btn-sm btn-outline-secondary" x-show="(isPO() || isSM()) && (s.status==='planned' || s.status==='active')" @click="saveSprintGoal(s)">Set goal</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <div x-show="view==='charts'">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <div>
+            <h2 class="h5 mb-0">Charts</h2>
+            <p class="small text-muted mb-0">Burndown for the selected sprint, and Velocity across Sprint 1–4.</p>
+          </div>
+          <select class="form-select form-select-sm" style="min-width:12rem" x-model.number="chartSprintId" @change="loadCharts()">
+            <option value="0">Select sprint (burndown)</option>
+            <template x-for="s in sprints" :key="s.id">
+              <option :value="s.id" x-text="s.name + ' (' + s.status + ')'"></option>
+            </template>
+          </select>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <div class="card stat-card h-100 border-danger-subtle"><div class="card-body">
+              <div class="text-muted small">Average Velocity</div>
+              <div class="fs-3" x-text="(velocitySeries.average || 0).toFixed(1) + ' pts'"></div>
+              <div class="small text-muted"
+                   x-text="'Mean of ' + (velocitySeries.sprints_in_average || 0) + ' completed sprint(s)'"></div>
+            </div></div>
+          </div>
+          <div class="col-md-4">
+            <div class="card stat-card h-100"><div class="card-body">
+              <div class="text-muted small">Sprints Shown</div>
+              <div class="fs-3" x-text="(velocitySeries.points || []).length"></div>
+              <div class="small text-muted">Sprint 1 · Sprint 2 · Sprint 3 · Sprint 4</div>
+            </div></div>
+          </div>
+          <div class="col-md-4">
+            <div class="card stat-card h-100"><div class="card-body">
+              <div class="text-muted small">Latest Completed</div>
+              <div class="fs-3"
+                   x-text="((velocitySeries.points || []).filter(v => v.status==='completed').slice(-1)[0]?.completed ?? 0) + ' pts'"></div>
+              <div class="small text-muted"
+                   x-text="(velocitySeries.points || []).filter(v => v.status==='completed').slice(-1)[0]?.sprint_name || '—'"></div>
+            </div></div>
+          </div>
+        </div>
+
+        <div class="card shadow-sm mb-4">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+              <div>
+                <h3 class="h6 mb-0">Velocity Chart</h3>
+                <p class="small text-muted mb-0">Committed vs completed story points for Sprint 1, Sprint 2, Sprint 3, and Sprint 4. Red dashed line = Average Velocity.</p>
+              </div>
+            </div>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>Sprint</th>
+                    <th>Status</th>
+                    <th class="text-end">Committed</th>
+                    <th class="text-end">Completed</th>
+                    <th class="text-end">vs Average</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template x-for="v in (velocitySeries.points || [])" :key="v.sprint_id">
+                    <tr>
+                      <td class="fw-semibold" x-text="v.sprint_name"></td>
+                      <td><span class="badge text-bg-light border text-capitalize" x-text="v.status"></span></td>
+                      <td class="text-end" x-text="v.committed"></td>
+                      <td class="text-end text-success fw-semibold" x-text="v.completed"></td>
+                      <td class="text-end small"
+                          :class="v.status!=='completed' ? 'text-muted' : (v.completed >= (velocitySeries.average||0) ? 'text-success' : 'text-danger')"
+                          x-text="v.status!=='completed' ? '—' : ((v.completed - (velocitySeries.average||0)) >= 0 ? '+' : '') + (v.completed - (velocitySeries.average||0)).toFixed(1)"></td>
+                    </tr>
+                  </template>
+                  <tr class="table-light" x-show="(velocitySeries.points || []).length">
+                    <td colspan="3" class="fw-semibold">Average Velocity</td>
+                    <td class="text-end fw-semibold text-danger" x-text="(velocitySeries.average || 0).toFixed(1)"></td>
+                    <td></td>
+                  </tr>
+                  <tr x-show="!(velocitySeries.points || []).length">
+                    <td colspan="5" class="text-center text-muted py-3">No sprint velocity data yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="chart-box" style="min-height:300px"><canvas id="velocityChart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <div class="card stat-card h-100"><div class="card-body">
+              <div class="text-muted small">Remaining Work</div>
+              <div class="fs-3" x-text="(burndownSeries.remaining_work || 0) + ' pts'"></div>
+            </div></div>
+          </div>
+          <div class="col-md-4">
+            <div class="card stat-card h-100"><div class="card-body">
+              <div class="text-muted small">Completed</div>
+              <div class="fs-3 text-success" x-text="(burndownSeries.completed_points || 0) + ' pts'"></div>
+            </div></div>
+          </div>
+          <div class="col-md-4">
+            <div class="card stat-card h-100"><div class="card-body">
+              <div class="text-muted small">Sprint Scope</div>
+              <div class="fs-3" x-text="(burndownSeries.total_points || 0) + ' pts'"></div>
+              <div class="small text-muted" x-show="burndownSeries.auto_generated">Auto-generated</div>
+            </div></div>
+          </div>
+        </div>
+
+        <div class="card shadow-sm">
+          <div class="card-body">
+            <h3 class="h6 mb-3">Burndown Chart · Ideal · Actual · Remaining Work</h3>
+            <div class="chart-box" style="min-height:320px"><canvas id="burndownChart"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <div x-show="view==='standups'">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <div>
+            <h2 class="h5 mb-0">Daily Standup</h2>
+            <p class="small text-muted mb-0">Each developer submits what they did yesterday, what they'll do today, and any blockers.</p>
+          </div>
+          <button class="btn btn-success btn-sm" x-show="isSM()" @click="createStandup">Open today's standup</button>
+        </div>
+
+        <!-- Scrum Master dashboard -->
+        <div class="card shadow-sm mb-3 border-primary" x-show="isSM()">
+          <div class="card-header py-2 fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span>Scrum Master · View all updates</span>
+            <div class="d-flex gap-2 align-items-center flex-wrap">
+              <span class="badge text-bg-light border" x-text="allStandupUpdates().length + ' updates'"></span>
+              <span class="badge text-bg-danger" x-text="standupBlockerCount() + ' blockers'"></span>
+              <button type="button" class="btn btn-outline-primary btn-sm" @click="exportStandupReport()">Export report</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="row g-2 align-items-end mb-3">
+              <div class="col-md-3">
+                <label class="form-label small mb-1">Date</label>
+                <input type="date" class="form-control form-control-sm" x-model="standupFilter.date">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small mb-1">Developer</label>
+                <select class="form-select form-select-sm" x-model="standupFilter.developer">
+                  <option value="">All developers</option>
+                  <template x-for="d in standupDeveloperOptions()" :key="d.id">
+                    <option :value="d.id" x-text="d.name"></option>
+                  </template>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <div class="form-check mt-4">
+                  <input class="form-check-input" type="checkbox" id="filterBlockersOnly" x-model="standupFilter.blockersOnly">
+                  <label class="form-check-label small" for="filterBlockersOnly">Filter blockers only</label>
+                </div>
+              </div>
+              <div class="col-md-3 text-md-end">
+                <button type="button" class="btn btn-outline-secondary btn-sm"
+                        @click="standupFilter = { blockersOnly: false, developer: '', date: '' }">Clear filters</button>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="table table-sm table-hover align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Developer</th>
+                    <th>Yesterday</th>
+                    <th>Today</th>
+                    <th>Blockers</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template x-for="r in filteredStandupUpdates()" :key="r.update_id">
+                    <tr :class="r.has_blocker ? 'table-danger' : ''">
+                      <td class="small text-nowrap" x-text="new Date(r.date).toLocaleDateString()"></td>
+                      <td class="small fw-semibold" x-text="r.user_name"></td>
+                      <td class="small" x-text="r.yesterday || '—'"></td>
+                      <td class="small" x-text="r.today || '—'"></td>
+                      <td class="small">
+                        <span x-show="r.has_blocker" class="text-danger" x-text="r.blockers"></span>
+                        <span x-show="!r.has_blocker" class="text-muted">None</span>
+                      </td>
+                    </tr>
+                  </template>
+                  <tr x-show="!filteredStandupUpdates().length">
+                    <td colspan="5" class="text-center text-muted py-4">No updates match the current filters.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <template x-if="todaysStandup()">
+          <div class="card shadow-sm mb-3 border-success">
+            <div class="card-header py-2 fw-semibold d-flex justify-content-between align-items-center">
+              <span>
+                Submit your update
+                <span class="text-muted fw-normal small ms-1" x-text="'· ' + new Date(todaysStandup().date).toLocaleDateString()"></span>
+              </span>
+              <span class="badge text-bg-success" x-show="myStandupUpdate(todaysStandup())">Submitted</span>
+              <span class="badge text-bg-warning" x-show="!myStandupUpdate(todaysStandup())">Pending</span>
+            </div>
+            <div class="card-body">
+              <div class="row g-3">
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Yesterday</label>
+                  <textarea class="form-control form-control-sm" rows="3" x-model="standupForm.yesterday"
+                            placeholder="What did you complete yesterday?"></textarea>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Today</label>
+                  <textarea class="form-control form-control-sm" rows="3" x-model="standupForm.today"
+                            placeholder="What will you work on today?"></textarea>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Blockers</label>
+                  <textarea class="form-control form-control-sm" rows="3" x-model="standupForm.blockers"
+                            placeholder="Anything blocking you? (optional)"></textarea>
+                </div>
+              </div>
+              <div class="mt-3 d-flex gap-2">
+                <button class="btn btn-primary btn-sm" @click="submitStandupUpdate(todaysStandup().id)">
+                  <span x-text="myStandupUpdate(todaysStandup()) ? 'Update my standup' : 'Submit standup'"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <div class="alert alert-light border" x-show="!todaysStandup()">
+          No standup is open yet.
+          <span x-show="isSM()">Click <strong>Open today's standup</strong> to start collecting updates.</span>
+          <span x-show="!isSM()">Ask your Scrum Master to open today's standup.</span>
+        </div>
+
+        <template x-for="s in standups" :key="s.id">
+          <div class="card mb-3 shadow-sm" x-show="!isSM() || !standupFilter.blockersOnly || hasBlockers(s)">
+            <div class="card-header py-2 d-flex justify-content-between align-items-center">
+              <div>
+                <span class="fw-semibold" x-text="new Date(s.date).toLocaleDateString()"></span>
+                <span class="small text-muted ms-2" x-show="s.notes" x-text="s.notes"></span>
+              </div>
+              <div class="d-flex gap-2 align-items-center">
+                <span class="badge text-bg-light border" x-text="(s.updates||[]).length + ' updates'"></span>
+                <span class="badge text-bg-danger" x-show="hasBlockers(s)">Has blockers</span>
+              </div>
+            </div>
+            <div class="card-body p-0">
+              <template x-for="u in (s.updates||[])" :key="u.id">
+                <div class="border-bottom p-3" x-show="!standupFilter.blockersOnly || String(u.blockers||'').trim()">
+                  <div class="d-flex justify-content-between align-items-start mb-2">
+                    <strong x-text="u.user?.name || 'Developer'"></strong>
+                    <span class="badge text-bg-danger" x-show="String(u.blockers||'').trim()">Blocked</span>
+                  </div>
+                  <div class="row g-2 small">
+                    <div class="col-md-4">
+                      <div class="text-muted text-uppercase" style="font-size:.7rem">Yesterday</div>
+                      <div x-text="u.yesterday || '—'"></div>
+                    </div>
+                    <div class="col-md-4">
+                      <div class="text-muted text-uppercase" style="font-size:.7rem">Today</div>
+                      <div x-text="u.today || '—'"></div>
+                    </div>
+                    <div class="col-md-4">
+                      <div class="text-muted text-uppercase" style="font-size:.7rem">Blockers</div>
+                      <div :class="String(u.blockers||'').trim() ? 'text-danger' : 'text-muted'"
+                           x-text="u.blockers || 'None'"></div>
+                    </div>
+                  </div>
+                </div>
+              </template>
+              <p class="small text-muted p-3 mb-0" x-show="!(s.updates||[]).length">No updates submitted yet.</p>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <div x-show="view==='review'">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <div>
+            <h2 class="h5 mb-0">Sprint Review</h2>
+            <p class="small text-muted mb-0">Review completed stories, capture demo notes and feedback, and record Product Owner acceptance.</p>
+          </div>
+          <div class="d-flex gap-2 align-items-center">
+            <select class="form-select form-select-sm" style="min-width:12rem" x-model.number="reviewSprintId" @change="loadSprintReview()">
+              <option value="0">Select sprint</option>
+              <template x-for="s in sprints" :key="s.id">
+                <option :value="s.id" x-text="s.name + ' (' + s.status + ')'"></option>
+              </template>
+            </select>
+          </div>
+        </div>
+
+        <div class="alert alert-light border" x-show="!reviewSprintId">Select a sprint to open its review.</div>
+
+        <template x-if="reviewSprintId">
+          <div>
+            <div class="row g-3 mb-3">
+              <div class="col-md-4">
+                <div class="card stat-card h-100"><div class="card-body">
+                  <div class="text-muted small">Completed Stories</div>
+                  <div class="fs-3" x-text="reviewData.completed_count"></div>
+                </div></div>
+              </div>
+              <div class="col-md-4">
+                <div class="card stat-card h-100"><div class="card-body">
+                  <div class="text-muted small">Accepted</div>
+                  <div class="fs-3 text-success" x-text="reviewData.accepted_count"></div>
+                </div></div>
+              </div>
+              <div class="col-md-4">
+                <div class="card stat-card h-100"><div class="card-body">
+                  <div class="text-muted small">Pending Acceptance</div>
+                  <div class="fs-3 text-warning" x-text="reviewData.pending_acceptance"></div>
+                </div></div>
+              </div>
+            </div>
+
+            <div class="row g-3">
+              <div class="col-lg-7">
+                <div class="card shadow-sm mb-3">
+                  <div class="card-header py-2 fw-semibold d-flex justify-content-between">
+                    <span>Completed Stories</span>
+                    <span class="badge text-bg-light border" x-text="(reviewData.completed_stories||[]).length"></span>
+                  </div>
+                  <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                      <thead>
+                        <tr>
+                          <th>Key</th>
+                          <th>Title</th>
+                          <th>Pts</th>
+                          <th>Assignee</th>
+                          <th>Acceptance</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <template x-for="story in (reviewData.completed_stories || [])" :key="story.id">
+                          <tr>
+                            <td class="small text-success fw-semibold" x-text="story.key"></td>
+                            <td>
+                              <div x-text="story.title"></div>
+                              <div class="small text-muted text-capitalize" x-text="story.type"></div>
+                            </td>
+                            <td class="small" x-text="story.story_points || 0"></td>
+                            <td class="small" x-text="story.assignee?.name || 'Unassigned'"></td>
+                            <td>
+                              <span class="badge text-bg-success" x-show="story.accepted">Accepted</span>
+                              <span class="badge text-bg-warning" x-show="!story.accepted">Pending</span>
+                              <button type="button" class="btn btn-xs ms-1"
+                                      :class="story.accepted ? 'btn-outline-danger' : 'btn-outline-success'"
+                                      x-show="isPO()"
+                                      @click="acceptReviewStory(story)"
+                                      x-text="story.accepted ? 'Revoke' : 'Accept'"></button>
+                            </td>
+                          </tr>
+                        </template>
+                        <tr x-show="!(reviewData.completed_stories || []).length">
+                          <td colspan="5" class="text-center text-muted py-4">No completed stories in this sprint yet.</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-lg-5">
+                <div class="card shadow-sm mb-3">
+                  <div class="card-header py-2 fw-semibold">Demo Notes</div>
+                  <div class="card-body">
+                    <textarea class="form-control form-control-sm" rows="5" x-model="reviewForm.demo_notes"
+                              placeholder="What was demonstrated to stakeholders?"
+                              :disabled="!(isSM() || isPO())"></textarea>
+                  </div>
+                </div>
+                <div class="card shadow-sm mb-3">
+                  <div class="card-header py-2 fw-semibold">Feedback</div>
+                  <div class="card-body">
+                    <textarea class="form-control form-control-sm" rows="4" x-model="reviewForm.stakeholder_feedback"
+                              placeholder="Stakeholder feedback from the review"
+                              :disabled="!(isSM() || isPO())"></textarea>
+                  </div>
+                </div>
+                <div class="card shadow-sm mb-3">
+                  <div class="card-header py-2 fw-semibold">Summary</div>
+                  <div class="card-body">
+                    <textarea class="form-control form-control-sm" rows="3" x-model="reviewForm.summary"
+                              placeholder="Overall sprint review summary"
+                              :disabled="!(isSM() || isPO())"></textarea>
+                    <div class="d-flex justify-content-between align-items-center mt-3">
+                      <span class="small text-muted"
+                            x-text="reviewData.review ? ('Saved · ' + new Date(reviewData.review.held_at || reviewData.review.updated_at).toLocaleString()) : 'Not saved yet'"></span>
+                      <button class="btn btn-primary btn-sm" x-show="isSM() || isPO()" @click="saveSprintReview()">
+                        Save Review
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card shadow-sm">
+                  <div class="card-header py-2 fw-semibold">Acceptance</div>
+                  <div class="card-body small">
+                    <div class="d-flex justify-content-between mb-1">
+                      <span>Accepted items</span>
+                      <strong class="text-success" x-text="reviewData.accepted_count"></strong>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1">
+                      <span>Pending acceptance</span>
+                      <strong class="text-warning" x-text="reviewData.pending_acceptance"></strong>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                      <span>Completed stories</span>
+                      <strong x-text="reviewData.completed_count"></strong>
+                    </div>
+                    <p class="text-muted mt-2 mb-0" x-show="isPO()">Use Accept / Revoke on each completed story to record Product Owner acceptance.</p>
+                    <p class="text-muted mt-2 mb-0" x-show="!isPO()">Only the Product Owner can accept completed stories.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <div x-show="view==='retro'">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <div>
+            <h2 class="h5 mb-0">Sprint Retrospective</h2>
+            <p class="small text-muted mb-0">Capture what went well, what didn’t, and action items with owners and due dates.</p>
+          </div>
+          <div class="d-flex gap-2 align-items-center flex-wrap">
+            <select class="form-select form-select-sm" style="min-width:12rem" x-model.number="retroSprintId" @change="loadSprintRetro()">
+              <option value="0">Select sprint</option>
+              <template x-for="s in sprints" :key="s.id">
+                <option :value="s.id" x-text="s.name + ' (' + s.status + ')'"></option>
+              </template>
+            </select>
+            <button class="btn btn-success btn-sm" x-show="isSM() && retroSprintId && !retroData.retro" @click="openSprintRetro()">
+              Open retrospective
+            </button>
+          </div>
+        </div>
+
+        <div class="alert alert-light border" x-show="!retroSprintId">Select a sprint to open its retrospective.</div>
+        <div class="alert alert-light border" x-show="retroSprintId && !retroData.retro">
+          No retrospective yet.
+          <span x-show="isSM()">Click <strong>Open retrospective</strong> to start, or add an item below to create one.</span>
+          <span x-show="!isSM()">Ask your Scrum Master to open the retrospective.</span>
+        </div>
+
+        <template x-if="retroSprintId">
+          <div class="row g-3">
+            <!-- Went Well -->
+            <div class="col-lg-4">
+              <div class="card shadow-sm h-100">
+                <div class="card-header py-2 fw-semibold d-flex justify-content-between bg-success-subtle">
+                  <span>Went Well</span>
+                  <span class="badge text-bg-light border" x-text="(retroData.went_well||[]).length"></span>
+                </div>
+                <div class="card-body">
+                  <div class="mb-3" x-show="isSM() || myRole()==='developer' || isPO()">
+                    <textarea class="form-control form-control-sm mb-2" rows="2" x-model="retroForm.went_well"
+                              placeholder="What went well?"></textarea>
+                    <button class="btn btn-outline-success btn-sm w-100" @click="addRetroItem('went_well')">Add</button>
+                  </div>
+                  <template x-for="it in (retroData.went_well || [])" :key="it.id">
+                    <div class="border rounded p-2 mb-2 small">
+                      <div class="d-flex justify-content-between gap-2">
+                        <span x-text="it.content"></span>
+                        <button type="button" class="btn btn-outline-danger btn-xs" x-show="isSM()" @click="deleteRetroItem(it.id)">×</button>
+                      </div>
+                    </div>
+                  </template>
+                  <p class="small text-muted mb-0" x-show="!(retroData.went_well||[]).length">No items yet.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Didn't Go Well -->
+            <div class="col-lg-4">
+              <div class="card shadow-sm h-100">
+                <div class="card-header py-2 fw-semibold d-flex justify-content-between bg-warning-subtle">
+                  <span>Didn't Go Well</span>
+                  <span class="badge text-bg-light border" x-text="(retroData.didnt_go_well||[]).length"></span>
+                </div>
+                <div class="card-body">
+                  <div class="mb-3" x-show="isSM() || myRole()==='developer' || isPO()">
+                    <textarea class="form-control form-control-sm mb-2" rows="2" x-model="retroForm.didnt_go_well"
+                              placeholder="What didn't go well?"></textarea>
+                    <button class="btn btn-outline-warning btn-sm w-100" @click="addRetroItem('improve')">Add</button>
+                  </div>
+                  <template x-for="it in (retroData.didnt_go_well || [])" :key="it.id">
+                    <div class="border rounded p-2 mb-2 small">
+                      <div class="d-flex justify-content-between gap-2">
+                        <span x-text="it.content"></span>
+                        <button type="button" class="btn btn-outline-danger btn-xs" x-show="isSM()" @click="deleteRetroItem(it.id)">×</button>
+                      </div>
+                    </div>
+                  </template>
+                  <p class="small text-muted mb-0" x-show="!(retroData.didnt_go_well||[]).length">No items yet.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Action Items -->
+            <div class="col-lg-4">
+              <div class="card shadow-sm h-100">
+                <div class="card-header py-2 fw-semibold d-flex justify-content-between bg-primary-subtle">
+                  <span>Action Items</span>
+                  <span class="badge text-bg-light border" x-text="(retroData.action_items||[]).length"></span>
+                </div>
+                <div class="card-body">
+                  <div class="mb-3" x-show="isSM() || myRole()==='developer' || isPO()">
+                    <textarea class="form-control form-control-sm mb-2" rows="2" x-model="retroForm.action_item"
+                              placeholder="Action item"></textarea>
+                    <div class="row g-2 mb-2">
+                      <div class="col-6">
+                        <label class="form-label small mb-0">Owner</label>
+                        <select class="form-select form-select-sm" x-model="retroForm.owner_id">
+                          <option value="">Unassigned</option>
+                          <template x-for="m in members" :key="m.id">
+                            <option :value="m.user_id" x-text="m.user?.name || m.user?.email"></option>
+                          </template>
+                        </select>
+                      </div>
+                      <div class="col-6">
+                        <label class="form-label small mb-0">Due Date</label>
+                        <input type="date" class="form-control form-control-sm" x-model="retroForm.due_date">
+                      </div>
+                    </div>
+                    <button class="btn btn-outline-primary btn-sm w-100" @click="addRetroItem('action_item')">Add</button>
+                  </div>
+                  <template x-for="it in (retroData.action_items || [])" :key="it.id">
+                    <div class="border rounded p-2 mb-2 small" :class="it.done ? 'opacity-75' : ''">
+                      <div class="d-flex justify-content-between gap-2 mb-1">
+                        <span :class="it.done ? 'text-decoration-line-through' : ''" x-text="it.content"></span>
+                        <div class="d-flex gap-1">
+                          <button type="button" class="btn btn-xs"
+                                  :class="it.done ? 'btn-outline-secondary' : 'btn-outline-success'"
+                                  @click="toggleRetroDone(it)"
+                                  x-text="it.done ? 'Undo' : 'Done'"></button>
+                          <button type="button" class="btn btn-outline-danger btn-xs" x-show="isSM()" @click="deleteRetroItem(it.id)">×</button>
+                        </div>
+                      </div>
+                      <div class="d-flex justify-content-between text-muted" style="font-size:.75rem">
+                        <span>Owner: <strong x-text="it.assignee?.name || 'Unassigned'"></strong></span>
+                        <span>Due: <strong x-text="formatDueDate(it.due_date)"></strong></span>
+                      </div>
+                    </div>
+                  </template>
+                  <p class="small text-muted mb-0" x-show="!(retroData.action_items||[]).length">No action items yet.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <div x-show="view==='team'">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <div>
+            <h2 class="h5 mb-0">Team Module</h2>
+            <p class="small text-muted mb-0">Create teams, assign members, plan capacity, track availability, and manage leave.</p>
+          </div>
+          <select class="form-select form-select-sm" style="min-width:12rem" x-model.number="selectedTeamId" @change="refreshSelectedTeam()" x-show="teams.length">
+            <option value="0">Select team</option>
+            <template x-for="t in teams" :key="t.id">
+              <option :value="t.id" x-text="t.name"></option>
+            </template>
+          </select>
+        </div>
+
+        <ul class="nav nav-pills flex-wrap gap-1 mb-3">
+          <li class="nav-item"><button type="button" class="nav-link" :class="teamTab==='teams' && 'active'" @click="teamTab='teams'">Create Team</button></li>
+          <li class="nav-item"><button type="button" class="nav-link" :class="teamTab==='members' && 'active'" @click="teamTab='members'">Assign Members</button></li>
+          <li class="nav-item"><button type="button" class="nav-link" :class="teamTab==='capacity' && 'active'" @click="teamTab='capacity'; refreshSelectedTeam()">Capacity Planning</button></li>
+          <li class="nav-item"><button type="button" class="nav-link" :class="teamTab==='availability' && 'active'" @click="teamTab='availability'; refreshSelectedTeam()">Availability</button></li>
+          <li class="nav-item"><button type="button" class="nav-link" :class="teamTab==='leave' && 'active'" @click="teamTab='leave'; refreshSelectedTeam()">Leave Calendar</button></li>
+        </ul>
+
+        <!-- Create Team -->
+        <div x-show="teamTab==='teams'">
+          <div class="row g-3">
+            <div class="col-lg-4" x-show="isSM()">
+              <div class="card shadow-sm">
+                <div class="card-header py-2 fw-semibold">Create Team</div>
+                <div class="card-body">
+                  <div class="mb-2">
+                    <label class="form-label small">Name</label>
+                    <input class="form-control form-control-sm" x-model="newTeam.name" placeholder="e.g. Portal Delivery">
+                  </div>
+                  <div class="mb-2">
+                    <label class="form-label small">Description</label>
+                    <textarea class="form-control form-control-sm" rows="2" x-model="newTeam.description"></textarea>
+                  </div>
+                  <div class="row g-2 mb-2">
+                    <div class="col-6">
+                      <label class="form-label small">Capacity (pts)</label>
+                      <input type="number" class="form-control form-control-sm" x-model="newTeam.capacity_points">
+                    </div>
+                    <div class="col-6">
+                      <label class="form-label small">Capacity (hrs)</label>
+                      <input type="number" class="form-control form-control-sm" x-model="newTeam.capacity_hours">
+                    </div>
+                  </div>
+                  <button class="btn btn-primary btn-sm w-100" @click="createTeam()">Create Team</button>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-8">
+              <div class="card shadow-sm">
+                <div class="card-header py-2 fw-semibold">Teams</div>
+                <div class="list-group list-group-flush">
+                  <template x-for="t in teams" :key="t.id">
+                    <div class="list-group-item d-flex justify-content-between align-items-start gap-2"
+                         :class="selectedTeamId===t.id ? 'bg-light' : ''">
+                      <div role="button" @click="selectedTeamId=t.id; refreshSelectedTeam()">
+                        <div class="fw-semibold" x-text="t.name"></div>
+                        <div class="small text-muted" x-text="t.description || 'No description'"></div>
+                        <div class="small mt-1">
+                          <span class="badge text-bg-light border" x-text="(t.members||[]).length + ' members'"></span>
+                          <span class="badge text-bg-light border" x-text="(t.capacity_points||0) + ' pts'"></span>
+                          <span class="badge text-bg-light border" x-text="(t.capacity_hours||0) + ' hrs'"></span>
+                        </div>
+                      </div>
+                      <button type="button" class="btn btn-outline-danger btn-xs" x-show="isSM()" @click="deleteTeam(t.id)">Delete</button>
+                    </div>
+                  </template>
+                  <div class="list-group-item text-muted" x-show="!teams.length">No teams yet. Create one to get started.</div>
+                </div>
+              </div>
+
+              <template x-if="selectedTeam()">
+                <div class="card shadow-sm mt-3" x-show="isSM()">
+                  <div class="card-header py-2 fw-semibold">Edit selected team</div>
+                  <div class="card-body">
+                    <div class="row g-2">
+                      <div class="col-md-4"><input class="form-control form-control-sm" x-model="selectedTeam().name"></div>
+                      <div class="col-md-4"><input type="number" class="form-control form-control-sm" x-model="selectedTeam().capacity_points" placeholder="Capacity pts"></div>
+                      <div class="col-md-4"><input type="number" class="form-control form-control-sm" x-model="selectedTeam().capacity_hours" placeholder="Capacity hrs"></div>
+                      <div class="col-12"><textarea class="form-control form-control-sm" rows="2" x-model="selectedTeam().description"></textarea></div>
+                      <div class="col-12"><button class="btn btn-outline-primary btn-sm" @click="saveTeamSettings()">Save</button></div>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <!-- Assign Members -->
+        <div x-show="teamTab==='members'">
+          <div class="alert alert-light border" x-show="!selectedTeamId">Select or create a team first.</div>
+          <template x-if="selectedTeamId">
+            <div>
+              <form class="row g-2 mb-3" @submit.prevent="assignTeamMember" x-show="isSM()">
+                <div class="col-md-3"><input class="form-control form-control-sm" placeholder="Email" x-model="teamMemberForm.email" required></div>
+                <div class="col-md-2">
+                  <select class="form-select form-select-sm" x-model="teamMemberForm.role">
+                    <option value="developer">Developer</option>
+                    <option value="product_owner">Product Owner</option>
+                    <option value="scrum_master">Scrum Master</option>
+                  </select>
+                </div>
+                <div class="col-md-2"><input type="number" class="form-control form-control-sm" x-model="teamMemberForm.capacity_hours" placeholder="Hours"></div>
+                <div class="col-md-2"><input type="number" min="0" max="100" class="form-control form-control-sm" x-model="teamMemberForm.availability_pct" placeholder="Avail %"></div>
+                <div class="col-md-3"><button class="btn btn-success btn-sm w-100">Assign Member</button></div>
+              </form>
+              <div class="card shadow-sm">
+                <div class="card-header py-2 fw-semibold" x-text="'Members · ' + (selectedTeam()?.name || '')"></div>
+                <div class="table-responsive">
+                  <table class="table table-sm align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Capacity (h)</th>
+                        <th>Availability %</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <template x-for="m in (selectedTeam()?.members || [])" :key="m.id">
+                        <tr>
+                          <td x-text="m.user?.name"></td>
+                          <td class="small" x-text="m.user?.email"></td>
+                          <td>
+                            <select class="form-select form-select-sm" x-model="m.role" :disabled="!isSM()" @change="updateTeamMemberRow(m)">
+                              <option value="developer">Developer</option>
+                              <option value="product_owner">Product Owner</option>
+                              <option value="scrum_master">Scrum Master</option>
+                            </select>
+                          </td>
+                          <td style="max-width:6rem">
+                            <input type="number" class="form-control form-control-sm" x-model="m.capacity_hours" :disabled="!isSM()" @change="updateTeamMemberRow(m)">
+                          </td>
+                          <td style="max-width:6rem">
+                            <input type="number" min="0" max="100" class="form-control form-control-sm" x-model="m.availability_pct" :disabled="!isSM()" @change="updateTeamMemberRow(m)">
+                          </td>
+                          <td>
+                            <button type="button" class="btn btn-outline-danger btn-xs" x-show="isSM()" @click="removeTeamMember(m.id)">Remove</button>
+                          </td>
+                        </tr>
+                      </template>
+                      <tr x-show="!(selectedTeam()?.members||[]).length">
+                        <td colspan="6" class="text-center text-muted py-3">No members assigned.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="card shadow-sm mt-3">
+                <div class="card-header py-2 fw-semibold">Project roster (quick add)</div>
+                <div class="card-body">
+                  <p class="small text-muted" x-show="!isSM()">Only the Scrum Master can change the project roster.</p>
+                  <form class="row g-2 mb-2" @submit.prevent="addMember" x-show="isSM()">
+                    <div class="col-md-5"><input class="form-control form-control-sm" placeholder="Email" x-model="memberEmail" required /></div>
+                    <div class="col-md-4">
+                      <select class="form-select form-select-sm" x-model="memberRole">
+                        <option value="developer">Developer</option>
+                        <option value="product_owner">Product Owner</option>
+                        <option value="scrum_master">Scrum Master</option>
+                      </select>
+                    </div>
+                    <div class="col-md-3"><button class="btn btn-outline-success btn-sm w-100">Add to project</button></div>
+                  </form>
+                  <div class="small text-muted" x-text="members.length + ' project members'"></div>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- Capacity Planning -->
+        <div x-show="teamTab==='capacity'">
+          <div class="alert alert-light border" x-show="!selectedTeamId">Select a team to view capacity planning.</div>
+          <template x-if="selectedTeamId">
+            <div>
+              <div class="row g-2 align-items-end mb-3">
+                <div class="col-auto">
+                  <label class="form-label small mb-0">From</label>
+                  <input type="date" class="form-control form-control-sm" x-model="capacityRange.from">
+                </div>
+                <div class="col-auto">
+                  <label class="form-label small mb-0">To</label>
+                  <input type="date" class="form-control form-control-sm" x-model="capacityRange.to">
+                </div>
+                <div class="col-auto">
+                  <button class="btn btn-outline-primary btn-sm" @click="refreshSelectedTeam()">Recalculate</button>
+                </div>
+              </div>
+              <div class="row g-3 mb-3" x-show="capacityPlan">
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body">
+                  <div class="text-muted small">Target Hours</div>
+                  <div class="fs-4" x-text="capacityPlan?.target_capacity_hours || 0"></div>
+                </div></div></div>
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body">
+                  <div class="text-muted small">Available Hours</div>
+                  <div class="fs-4 text-success" x-text="capacityPlan?.available_hours || 0"></div>
+                </div></div></div>
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body">
+                  <div class="text-muted small">Leave Impact</div>
+                  <div class="fs-4 text-warning" x-text="(capacityPlan?.leave_hours || 0) + ' h'"></div>
+                </div></div></div>
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body">
+                  <div class="text-muted small">Utilization</div>
+                  <div class="fs-4" x-text="(capacityPlan?.utilization_pct || 0) + '%'"></div>
+                </div></div></div>
+              </div>
+              <div class="card shadow-sm">
+                <div class="card-header py-2 fw-semibold">Capacity Planning</div>
+                <div class="table-responsive">
+                  <table class="table table-sm mb-0">
+                    <thead>
+                      <tr>
+                        <th>Member</th>
+                        <th>Role</th>
+                        <th class="text-end">Capacity</th>
+                        <th class="text-end">Avail %</th>
+                        <th class="text-end">Leave Days</th>
+                        <th class="text-end">Effective Hours</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <template x-for="r in (capacityPlan?.members || [])" :key="r.user_id">
+                        <tr>
+                          <td x-text="r.name"></td>
+                          <td class="text-capitalize" x-text="r.role"></td>
+                          <td class="text-end" x-text="r.capacity_hours"></td>
+                          <td class="text-end" x-text="r.availability_pct"></td>
+                          <td class="text-end" x-text="r.leave_days"></td>
+                          <td class="text-end fw-semibold" x-text="r.effective_hours"></td>
+                        </tr>
+                      </template>
+                      <tr x-show="!(capacityPlan?.members||[]).length">
+                        <td colspan="6" class="text-center text-muted py-3">Assign members to plan capacity.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- Availability -->
+        <div x-show="teamTab==='availability'">
+          <div class="alert alert-light border" x-show="!selectedTeamId">Select a team to view availability.</div>
+          <template x-if="selectedTeamId">
+            <div>
+              <div class="row g-2 align-items-end mb-3">
+                <div class="col-auto">
+                  <label class="form-label small mb-0">Date</label>
+                  <input type="date" class="form-control form-control-sm" x-model="availability.date" @change="refreshSelectedTeam()">
+                </div>
+              </div>
+              <div class="card shadow-sm">
+                <div class="card-header py-2 fw-semibold">Availability</div>
+                <div class="table-responsive">
+                  <table class="table table-sm mb-0">
+                    <thead>
+                      <tr>
+                        <th>Member</th>
+                        <th>Role</th>
+                        <th class="text-end">Availability %</th>
+                        <th class="text-end">Effective Hours</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <template x-for="r in (availability.members || [])" :key="r.user_id">
+                        <tr :class="r.on_leave ? 'table-warning' : ''">
+                          <td>
+                            <div x-text="r.name"></div>
+                            <div class="small text-muted" x-text="r.email"></div>
+                          </td>
+                          <td class="text-capitalize" x-text="r.role"></td>
+                          <td class="text-end" x-text="r.availability_pct"></td>
+                          <td class="text-end" x-text="r.effective_hours"></td>
+                          <td>
+                            <span class="badge text-bg-warning" x-show="r.on_leave" x-text="'On leave · ' + (r.leave_type || '')"></span>
+                            <span class="badge text-bg-success" x-show="!r.on_leave">Available</span>
+                          </td>
+                        </tr>
+                      </template>
+                      <tr x-show="!(availability.members||[]).length">
+                        <td colspan="5" class="text-center text-muted py-3">No availability data.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- Leave Calendar -->
+        <div x-show="teamTab==='leave'">
+          <div class="alert alert-light border" x-show="!selectedTeamId">Select a team to manage leave.</div>
+          <template x-if="selectedTeamId">
+            <div class="row g-3">
+              <div class="col-lg-4" x-show="isSM()">
+                <div class="card shadow-sm">
+                  <div class="card-header py-2 fw-semibold">Add Leave</div>
+                  <div class="card-body">
+                    <div class="mb-2">
+                      <label class="form-label small">Member</label>
+                      <select class="form-select form-select-sm" x-model="leaveForm.user_id">
+                        <option value="">Select</option>
+                        <template x-for="m in (selectedTeam()?.members || [])" :key="m.id">
+                          <option :value="m.user_id" x-text="m.user?.name || m.user?.email"></option>
+                        </template>
+                      </select>
+                    </div>
+                    <div class="mb-2">
+                      <label class="form-label small">Type</label>
+                      <select class="form-select form-select-sm" x-model="leaveForm.leave_type">
+                        <option value="vacation">Vacation</option>
+                        <option value="sick">Sick</option>
+                        <option value="holiday">Holiday</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </div>
+                    <div class="row g-2 mb-2">
+                      <div class="col-6">
+                        <label class="form-label small">Start</label>
+                        <input type="date" class="form-control form-control-sm" x-model="leaveForm.start_date">
+                      </div>
+                      <div class="col-6">
+                        <label class="form-label small">End</label>
+                        <input type="date" class="form-control form-control-sm" x-model="leaveForm.end_date">
+                      </div>
+                    </div>
+                    <div class="mb-2">
+                      <label class="form-label small">Notes</label>
+                      <input class="form-control form-control-sm" x-model="leaveForm.notes">
+                    </div>
+                    <button class="btn btn-primary btn-sm w-100" @click="addLeaveEntry()">Add to calendar</button>
+                  </div>
+                </div>
+              </div>
+              <div class="col-lg-8">
+                <div class="card shadow-sm">
+                  <div class="card-header py-2 fw-semibold d-flex justify-content-between">
+                    <span>Leave Calendar</span>
+                    <span class="badge text-bg-light border" x-text="leaves.length + ' entries'"></span>
+                  </div>
+                  <div class="list-group list-group-flush">
+                    <template x-for="l in leaves" :key="l.id">
+                      <div class="list-group-item d-flex justify-content-between align-items-start">
+                        <div>
+                          <div class="fw-semibold" x-text="l.user?.name || 'Member'"></div>
+                          <div class="small">
+                            <span class="badge text-bg-secondary text-capitalize" x-text="l.leave_type"></span>
+                            <span class="text-muted ms-1"
+                                  x-text="new Date(l.start_date).toLocaleDateString() + ' → ' + new Date(l.end_date).toLocaleDateString()"></span>
+                          </div>
+                          <div class="small text-muted" x-show="l.notes" x-text="l.notes"></div>
+                        </div>
+                        <button type="button" class="btn btn-outline-danger btn-xs" x-show="isSM()" @click="deleteLeaveEntry(l.id)">Remove</button>
+                      </div>
+                    </template>
+                    <div class="list-group-item text-muted" x-show="!leaves.length">No leave entries in the selected range.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <div x-show="view==='audit'">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <div>
+            <h2 class="h5 mb-0">Audit Logs</h2>
+            <p class="small text-muted mb-0">Track Login, Task Update, Story Update, Sprint Started, Sprint Completed, Deleted Tasks, and Permissions.</p>
+          </div>
+          <button class="btn btn-outline-secondary btn-sm" @click="loadAuditLogs()">Refresh</button>
+        </div>
+
+        <div class="row g-2 mb-3 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label small mb-0">Event</label>
+            <select class="form-select form-select-sm" x-model="auditFilter.action" @change="loadAuditLogs()">
+              <option value="">All tracked events</option>
+              <option value="login">Login</option>
+              <option value="task_updated">Task Update</option>
+              <option value="story_updated">Story Update</option>
+              <option value="sprint_started">Sprint Started</option>
+              <option value="sprint_completed">Sprint Completed</option>
+              <option value="task_deleted">Deleted Tasks</option>
+              <option value="permission_change">Permissions</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small mb-0">From</label>
+            <input type="date" class="form-control form-control-sm" x-model="auditFilter.from" @change="loadAuditLogs()">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small mb-0">To</label>
+            <input type="date" class="form-control form-control-sm" x-model="auditFilter.to" @change="loadAuditLogs()">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small mb-0">Actor</label>
+            <select class="form-select form-select-sm" x-model="auditFilter.actor_id" @change="loadAuditLogs()">
+              <option value="">Anyone</option>
+              <template x-for="m in members" :key="m.id">
+                <option :value="m.user_id" x-text="m.user?.name || m.user?.email"></option>
+              </template>
+            </select>
+          </div>
+        </div>
+
+        <div class="card shadow-sm">
+          <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Event</th>
+                  <th>Actor</th>
+                  <th>Details</th>
+                  <th>IP</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="log in auditLogs" :key="log.id">
+                  <tr>
+                    <td class="text-nowrap small" x-text="new Date(log.created_at).toLocaleString()"></td>
+                    <td><span class="badge text-bg-secondary" x-text="auditActionLabel(log.action)"></span></td>
+                    <td x-text="log.actor?.name || ('#' + log.actor_id)"></td>
+                    <td class="small" x-text="log.details || (log.entity_type + ' #' + log.entity_id)"></td>
+                    <td class="small text-muted" x-text="log.ip || '—'"></td>
+                  </tr>
+                </template>
+                <tr x-show="!auditLogs.length">
+                  <td colspan="5" class="text-center text-muted py-4">No audit events yet for this filter.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div x-show="view==='advanced'">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <div>
+            <h2 class="h5 mb-0">Advanced Features</h2>
+            <p class="small text-muted mb-0">RBAC, Sprint Health, AI insights, calendar, integrations, exports, and activity timeline.</p>
+          </div>
+          <button class="btn btn-outline-secondary btn-sm" @click="loadAdvanced()">Refresh</button>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+              <div class="card-header py-2 fw-semibold">Sprint Health Score</div>
+              <div class="card-body">
+                <div class="display-6" x-text="(healthScore?.score ?? '—') + '/100'"></div>
+                <span class="badge" :class="healthScore?.css || 'text-bg-secondary'" x-text="healthScore?.label || '—'"></span>
+                <ul class="small mt-2 mb-0">
+                  <template x-for="f in (healthScore?.factors || [])" :key="f"><li x-text="f"></li></template>
+                </ul>
+                <div class="mt-2 d-flex gap-2">
+                  <button class="btn btn-outline-secondary btn-xs" @click="exportFile('health','csv')">CSV</button>
+                  <button class="btn btn-outline-secondary btn-xs" @click="exportFile('health','pdf')">PDF</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+              <div class="card-header py-2 fw-semibold d-flex justify-content-between">
+                <span>AI Sprint Summary</span>
+                <button class="btn btn-success btn-xs" @click="generateAISummary()">Generate</button>
+              </div>
+              <div class="card-body small">
+                <div class="fw-semibold" x-text="aiSummary?.headline || 'Generate an AI summary of the active sprint.'"></div>
+                <p class="mb-1" x-text="aiSummary?.summary || ''"></p>
+                <div x-show="aiSummary"><span class="badge text-bg-light border" x-text="'source: ' + (aiSummary?.source || '')"></span></div>
+                <button class="btn btn-outline-secondary btn-xs mt-2" x-show="aiSummary" @click="exportFile('ai-summary','pdf')">Export PDF</button>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+              <div class="card-header py-2 fw-semibold">AI Risk Detection</div>
+              <div class="card-body small">
+                <div class="mb-1">Risk score: <strong x-text="aiRisks?.score ?? '—'"></strong>
+                  <span class="badge ms-1" :class="aiRisks?.level==='high'?'text-bg-danger':(aiRisks?.level==='medium'?'text-bg-warning':'text-bg-success')" x-text="aiRisks?.level || ''"></span>
+                </div>
+                <p x-text="aiRisks?.summary || ''"></p>
+                <template x-for="r in (aiRisks?.risks || [])" :key="r.title">
+                  <div class="border-start border-3 ps-2 mb-2">
+                    <div class="fw-semibold" x-text="r.title"></div>
+                    <div class="text-muted" x-text="r.detail"></div>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-lg-6">
+            <div class="card shadow-sm">
+              <div class="card-header py-2 fw-semibold">AI Story Estimation</div>
+              <div class="card-body">
+                <input class="form-control form-control-sm mb-2" placeholder="Story title" x-model="estimateForm.title">
+                <textarea class="form-control form-control-sm mb-2" rows="2" placeholder="Description" x-model="estimateForm.description"></textarea>
+                <textarea class="form-control form-control-sm mb-2" rows="2" placeholder="Acceptance criteria" x-model="estimateForm.acceptance_criteria"></textarea>
+                <button class="btn btn-primary btn-sm" @click="runAIEstimate()">Suggest estimate</button>
+                <div class="alert alert-light border mt-3 mb-0" x-show="aiEstimate">
+                  <div><strong x-text="(aiEstimate?.suggested_points||0) + ' pts · ' + (aiEstimate?.suggested_hours||0) + ' h'"></strong>
+                    <span class="badge text-bg-secondary ms-1" x-text="aiEstimate?.confidence"></span></div>
+                  <div class="small" x-text="aiEstimate?.rationale"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-6">
+            <div class="card shadow-sm">
+              <div class="card-header py-2 fw-semibold d-flex justify-content-between">
+                <span>Calendar Integration</span>
+                <button class="btn btn-outline-secondary btn-xs" @click="downloadICS()">Download .ics</button>
+              </div>
+              <div class="card-body p-0">
+                <div class="table-responsive" style="max-height:260px">
+                  <table class="table table-sm mb-0">
+                    <thead><tr><th>When</th><th>Event</th><th>Type</th></tr></thead>
+                    <tbody>
+                      <template x-for="e in calendarEvents" :key="e.id">
+                        <tr>
+                          <td class="small text-nowrap" x-text="new Date(e.start).toLocaleString()"></td>
+                          <td x-text="e.title"></td>
+                          <td><span class="badge text-bg-light border" x-text="e.type"></span></td>
+                        </tr>
+                      </template>
+                      <tr x-show="!calendarEvents.length"><td colspan="3" class="text-center text-muted py-3">No calendar events</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-lg-6">
+            <div class="card shadow-sm">
+              <div class="card-header py-2 fw-semibold">Slack / Teams / Email</div>
+              <div class="card-body">
+                <label class="form-label small">Slack webhook URL</label>
+                <input class="form-control form-control-sm mb-2" x-model="integrations.slack_webhook" placeholder="https://hooks.slack.com/...">
+                <label class="form-label small">Microsoft Teams webhook URL</label>
+                <input class="form-control form-control-sm mb-2" x-model="integrations.teams_webhook" placeholder="https://outlook.office.com/webhook/...">
+                <div class="form-check mb-2">
+                  <input class="form-check-input" type="checkbox" id="emailEn" x-model="integrations.email_enabled">
+                  <label class="form-check-label small" for="emailEn">Email notifications</label>
+                </div>
+                <button class="btn btn-success btn-sm" x-show="isSM()" @click="saveIntegrations()">Save integrations</button>
+                <p class="small text-muted mt-2 mb-0">Global SMTP / webhooks can also be set via env (SMTP_*, SLACK_WEBHOOK_URL, TEAMS_WEBHOOK_URL).</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-6">
+            <div class="card shadow-sm">
+              <div class="card-header py-2 fw-semibold">Exports</div>
+              <div class="card-body d-flex flex-wrap gap-2">
+                <button class="btn btn-outline-secondary btn-sm" @click="exportFile('backlog','csv')">Backlog CSV</button>
+                <button class="btn btn-outline-secondary btn-sm" @click="exportFile('audit','csv')">Audit CSV</button>
+                <button class="btn btn-outline-secondary btn-sm" @click="exportFile('report','pdf')">Report PDF</button>
+                <button class="btn btn-outline-secondary btn-sm" @click="exportFile('health','pdf')">Health PDF</button>
+                <a class="btn btn-outline-primary btn-sm" href="/swagger/index.html" target="_blank">Swagger docs</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-lg-5">
+            <div class="card shadow-sm">
+              <div class="card-header py-2 fw-semibold">RBAC Catalog</div>
+              <div class="card-body" style="max-height:320px;overflow:auto">
+                <template x-for="row in rbacCatalog" :key="row.role?.id">
+                  <div class="mb-3">
+                    <div class="fw-semibold" x-text="row.role?.name + ' (' + row.role?.code + ')'"></div>
+                    <div class="d-flex flex-wrap gap-1 mt-1">
+                      <template x-for="p in (row.permissions||[])" :key="p.id">
+                        <span class="badge text-bg-light border" x-text="p.code"></span>
+                      </template>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-7">
+            <div class="card shadow-sm">
+              <div class="card-header py-2 fw-semibold">Activity Timeline</div>
+              <div class="card-body">
+                <div class="activity-timeline">
+                  <template x-for="log in timeline" :key="log.id">
+                    <div class="timeline-item">
+                      <div class="timeline-dot"></div>
+                      <div>
+                        <div class="d-flex gap-2 align-items-center flex-wrap">
+                          <span class="badge text-bg-secondary" x-text="auditActionLabel(log.action)"></span>
+                          <strong x-text="log.actor?.name || ('#'+log.actor_id)"></strong>
+                          <span class="small text-muted" x-text="new Date(log.created_at).toLocaleString()"></span>
+                        </div>
+                        <div class="small" x-text="log.details || (log.entity_type + ' #' + log.entity_id)"></div>
+                      </div>
+                    </div>
+                  </template>
+                  <p class="text-muted mb-0" x-show="!timeline.length">No activity yet.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div x-show="view==='notifications'">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <div>
+            <h2 class="h5 mb-0">Notifications</h2>
+            <p class="small text-muted mb-0">Real-time alerts via WebSockets — Sprint Started, Task Assigned, Story Completed, Comment Added, Bug Created.</p>
+          </div>
+          <div class="d-flex gap-2 align-items-center">
+            <span class="badge text-bg-success" x-text="wsStatus"></span>
+            <button class="btn btn-outline-secondary btn-sm" @click="readAll">Mark all read</button>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-auto"><span class="badge text-bg-light border">Sprint Started</span></div>
+          <div class="col-md-auto"><span class="badge text-bg-light border">Task Assigned</span></div>
+          <div class="col-md-auto"><span class="badge text-bg-light border">Story Completed</span></div>
+          <div class="col-md-auto"><span class="badge text-bg-light border">Comment Added</span></div>
+          <div class="col-md-auto"><span class="badge text-bg-light border">Bug Created</span></div>
+        </div>
+
+        <template x-for="n in notifications" :key="n.id">
+          <div class="card mb-2" :class="n.read_at ? '' : 'border-success'">
+            <div class="card-body py-2 d-flex justify-content-between gap-3">
+              <div>
+                <div class="d-flex align-items-center gap-2 mb-1">
+                  <span class="badge text-bg-secondary" x-text="notifKindLabel(n.kind)"></span>
+                  <strong x-text="n.title"></strong>
+                  <span class="badge text-bg-success" x-show="!n.read_at">New</span>
+                </div>
+                <div class="small text-muted" x-text="n.message"></div>
+                <div class="small text-muted" x-text="new Date(n.created_at).toLocaleString()"></div>
+              </div>
+              <div class="d-flex flex-column gap-1">
+                <button type="button" class="btn btn-outline-primary btn-xs" x-show="n.link" @click="openNotification(n)">Open</button>
+                <button type="button" class="btn btn-outline-secondary btn-xs" x-show="!n.read_at" @click="markRead(n)">Mark read</button>
+              </div>
+            </div>
+          </div>
+        </template>
+        <p class="text-muted" x-show="!notifications.length">No notifications yet. Start a sprint, assign a task, complete a story, add a comment, or create a bug to see live updates.</p>
+      </div>
+
+      <div x-show="view==='reports'">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <div>
+            <h2 class="h5 mb-0">Reports</h2>
+            <p class="small text-muted mb-0">Generate Sprint Report, Developer Performance, Story Completion, Cycle Time, Lead Time, Blocked Tasks, and Bug Trends.</p>
+          </div>
+          <div class="d-flex gap-2 align-items-center flex-wrap">
+            <select class="form-select form-select-sm" style="min-width:12rem" x-model.number="reportSprintId">
+              <option value="0">Active / all sprint scope</option>
+              <template x-for="s in sprints" :key="s.id">
+                <option :value="s.id" x-text="s.name + ' (' + s.status + ')'"></option>
+              </template>
+            </select>
+            <button class="btn btn-primary btn-sm" :disabled="reportGenerating" @click="generateReports()">
+              <span x-text="reportGenerating ? 'Generating…' : 'Generate'"></span>
+            </button>
+            <button class="btn btn-outline-secondary btn-sm" x-show="generatedReports" @click="exportGeneratedReports()">Export JSON</button>
+          </div>
+        </div>
+
+        <div class="alert alert-light border" x-show="!generatedReports">
+          Choose a sprint (optional) and click <strong>Generate</strong> to build all reports.
+        </div>
+
+        <template x-if="generatedReports">
+          <div>
+            <div class="small text-muted mb-2"
+                 x-text="'Generated ' + new Date(generatedReports.generated_at).toLocaleString()"></div>
+
+            <ul class="nav nav-pills flex-wrap gap-1 mb-3">
+              <li class="nav-item"><button type="button" class="nav-link" :class="reportSection==='sprint' && 'active'" @click="reportSection='sprint'">Sprint Report</button></li>
+              <li class="nav-item"><button type="button" class="nav-link" :class="reportSection==='developers' && 'active'" @click="reportSection='developers'">Developer Performance</button></li>
+              <li class="nav-item"><button type="button" class="nav-link" :class="reportSection==='stories' && 'active'" @click="reportSection='stories'">Story Completion</button></li>
+              <li class="nav-item"><button type="button" class="nav-link" :class="reportSection==='cycle' && 'active'" @click="reportSection='cycle'">Cycle Time</button></li>
+              <li class="nav-item"><button type="button" class="nav-link" :class="reportSection==='lead' && 'active'" @click="reportSection='lead'">Lead Time</button></li>
+              <li class="nav-item"><button type="button" class="nav-link" :class="reportSection==='blocked' && 'active'" @click="reportSection='blocked'">Blocked Tasks</button></li>
+              <li class="nav-item"><button type="button" class="nav-link" :class="reportSection==='bugs' && 'active'" @click="reportSection='bugs'">Bug Trends</button></li>
+            </ul>
+
+            <!-- Sprint Report -->
+            <div x-show="reportSection==='sprint'">
+              <div class="row g-3 mb-3">
+                <div class="col-md-3"><div class="card stat-card h-100"><div class="card-body">
+                  <div class="text-muted small">Committed</div>
+                  <div class="fs-4" x-text="(generatedReports.sprint_report?.committed_points||0)+' pts'"></div>
+                </div></div></div>
+                <div class="col-md-3"><div class="card stat-card h-100"><div class="card-body">
+                  <div class="text-muted small">Completed</div>
+                  <div class="fs-4 text-success" x-text="(generatedReports.sprint_report?.completed_points||0)+' pts'"></div>
+                </div></div></div>
+                <div class="col-md-3"><div class="card stat-card h-100"><div class="card-body">
+                  <div class="text-muted small">Remaining</div>
+                  <div class="fs-4" x-text="(generatedReports.sprint_report?.remaining_points||0)+' pts'"></div>
+                </div></div></div>
+                <div class="col-md-3"><div class="card stat-card h-100"><div class="card-body">
+                  <div class="text-muted small">Completion</div>
+                  <div class="fs-4" x-text="(generatedReports.sprint_report?.completion_pct||0)+'%'"></div>
+                </div></div></div>
+              </div>
+              <div class="card shadow-sm">
+                <div class="card-header py-2 fw-semibold"
+                     x-text="'Sprint Report · ' + (generatedReports.sprint_report?.sprint?.name || 'Project scope')"></div>
+                <div class="card-body small">
+                  <div class="row g-3">
+                    <div class="col-md-6">
+                      <div class="fw-semibold mb-1">By status</div>
+                      <template x-for="[k,v] in Object.entries(generatedReports.sprint_report?.by_status || {})" :key="k">
+                        <div class="d-flex justify-content-between border-bottom py-1">
+                          <span class="text-capitalize" x-text="columnLabels[k] || k"></span>
+                          <strong x-text="v"></strong>
+                        </div>
+                      </template>
+                    </div>
+                    <div class="col-md-6">
+                      <div class="fw-semibold mb-1">By type</div>
+                      <template x-for="[k,v] in Object.entries(generatedReports.sprint_report?.by_type || {})" :key="k">
+                        <div class="d-flex justify-content-between border-bottom py-1">
+                          <span class="text-capitalize" x-text="k"></span>
+                          <strong x-text="v"></strong>
+                        </div>
+                      </template>
+                      <div class="mt-3 text-muted"
+                           x-text="'Accepted items: ' + (generatedReports.sprint_report?.accepted_items||0) + ' / ' + (generatedReports.sprint_report?.done_items||0) + ' done'"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Developer Performance -->
+            <div x-show="reportSection==='developers'">
+              <div class="card shadow-sm">
+                <div class="card-header py-2 fw-semibold">Developer Performance</div>
+                <div class="table-responsive">
+                  <table class="table table-sm table-hover align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th>Developer</th>
+                        <th class="text-end">Assigned</th>
+                        <th class="text-end">Completed</th>
+                        <th class="text-end">Points Done</th>
+                        <th class="text-end">Logged Hours</th>
+                        <th class="text-end">Bugs Fixed</th>
+                        <th class="text-end">Open</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <template x-for="d in (generatedReports.developer_performance || [])" :key="d.user_id">
+                        <tr>
+                          <td>
+                            <div class="fw-semibold" x-text="d.name"></div>
+                            <div class="small text-muted" x-text="d.email"></div>
+                          </td>
+                          <td class="text-end" x-text="d.assigned"></td>
+                          <td class="text-end text-success" x-text="d.completed"></td>
+                          <td class="text-end fw-semibold" x-text="d.story_points_done"></td>
+                          <td class="text-end" x-text="(d.logged_hours||0).toFixed?.(1) ?? d.logged_hours"></td>
+                          <td class="text-end" x-text="d.bugs_fixed"></td>
+                          <td class="text-end" x-text="d.open_items"></td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Story Completion -->
+            <div x-show="reportSection==='stories'">
+              <div class="row g-3 mb-3">
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body">
+                  <div class="text-muted small">Stories / Bugs</div>
+                  <div class="fs-4" x-text="generatedReports.story_completion?.total_stories||0"></div>
+                </div></div></div>
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body">
+                  <div class="text-muted small">Completed</div>
+                  <div class="fs-4 text-success" x-text="generatedReports.story_completion?.completed_stories||0"></div>
+                </div></div></div>
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body">
+                  <div class="text-muted small">Completion</div>
+                  <div class="fs-4" x-text="(generatedReports.story_completion?.completion_pct||0)+'%'"></div>
+                </div></div></div>
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body">
+                  <div class="text-muted small">Acceptance</div>
+                  <div class="fs-4" x-text="(generatedReports.story_completion?.acceptance_pct||0)+'%'"></div>
+                </div></div></div>
+              </div>
+              <div class="card shadow-sm">
+                <div class="card-header py-2 fw-semibold">Story Completion</div>
+                <div class="table-responsive">
+                  <table class="table table-sm mb-0">
+                    <thead><tr><th>Key</th><th>Title</th><th>Status</th><th>Pts</th><th>Assignee</th><th>Accepted</th></tr></thead>
+                    <tbody>
+                      <template x-for="it in (generatedReports.story_completion?.items || [])" :key="it.id">
+                        <tr>
+                          <td class="small text-success fw-semibold" x-text="it.key"></td>
+                          <td x-text="it.title"></td>
+                          <td><span class="badge text-bg-light border" x-text="columnLabels[it.status] || it.status"></span></td>
+                          <td x-text="it.story_points"></td>
+                          <td class="small" x-text="it.assignee"></td>
+                          <td><span class="badge" :class="it.accepted ? 'text-bg-success' : 'text-bg-secondary'" x-text="it.accepted ? 'Yes' : 'No'"></span></td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cycle Time -->
+            <div x-show="reportSection==='cycle'">
+              <div class="row g-3 mb-3">
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Average</div><div class="fs-4" x-text="(generatedReports.cycle_time?.average_days||0)+' d'"></div></div></div></div>
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Median</div><div class="fs-4" x-text="(generatedReports.cycle_time?.median_days||0)+' d'"></div></div></div></div>
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Min / Max</div><div class="fs-4" x-text="(generatedReports.cycle_time?.min_days||0)+' / '+(generatedReports.cycle_time?.max_days||0)"></div></div></div></div>
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Sample</div><div class="fs-4" x-text="generatedReports.cycle_time?.sample_size||0"></div></div></div></div>
+              </div>
+              <div class="card shadow-sm">
+                <div class="card-header py-2 fw-semibold">Cycle Time <span class="fw-normal text-muted small">(start → done)</span></div>
+                <div class="table-responsive">
+                  <table class="table table-sm mb-0">
+                    <thead><tr><th>Key</th><th>Title</th><th>Type</th><th class="text-end">Days</th></tr></thead>
+                    <tbody>
+                      <template x-for="it in (generatedReports.cycle_time?.items || [])" :key="it.id">
+                        <tr>
+                          <td class="small text-success fw-semibold" x-text="it.key"></td>
+                          <td x-text="it.title"></td>
+                          <td class="text-capitalize" x-text="it.type"></td>
+                          <td class="text-end" x-text="it.days"></td>
+                        </tr>
+                      </template>
+                      <tr x-show="!(generatedReports.cycle_time?.items||[]).length"><td colspan="4" class="text-center text-muted py-3">No completed items in scope.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Lead Time -->
+            <div x-show="reportSection==='lead'">
+              <div class="row g-3 mb-3">
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Average</div><div class="fs-4" x-text="(generatedReports.lead_time?.average_days||0)+' d'"></div></div></div></div>
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Median</div><div class="fs-4" x-text="(generatedReports.lead_time?.median_days||0)+' d'"></div></div></div></div>
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Min / Max</div><div class="fs-4" x-text="(generatedReports.lead_time?.min_days||0)+' / '+(generatedReports.lead_time?.max_days||0)"></div></div></div></div>
+                <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Sample</div><div class="fs-4" x-text="generatedReports.lead_time?.sample_size||0"></div></div></div></div>
+              </div>
+              <div class="card shadow-sm">
+                <div class="card-header py-2 fw-semibold">Lead Time <span class="fw-normal text-muted small">(created → done)</span></div>
+                <div class="table-responsive">
+                  <table class="table table-sm mb-0">
+                    <thead><tr><th>Key</th><th>Title</th><th>Type</th><th class="text-end">Days</th></tr></thead>
+                    <tbody>
+                      <template x-for="it in (generatedReports.lead_time?.items || [])" :key="it.id">
+                        <tr>
+                          <td class="small text-success fw-semibold" x-text="it.key"></td>
+                          <td x-text="it.title"></td>
+                          <td class="text-capitalize" x-text="it.type"></td>
+                          <td class="text-end" x-text="it.days"></td>
+                        </tr>
+                      </template>
+                      <tr x-show="!(generatedReports.lead_time?.items||[]).length"><td colspan="4" class="text-center text-muted py-3">No completed items in scope.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Blocked Tasks -->
+            <div x-show="reportSection==='blocked'">
+              <div class="card shadow-sm">
+                <div class="card-header py-2 fw-semibold d-flex justify-content-between">
+                  <span>Blocked Tasks</span>
+                  <span class="badge text-bg-danger" x-text="(generatedReports.blocked_tasks||[]).length"></span>
+                </div>
+                <div class="table-responsive">
+                  <table class="table table-sm mb-0">
+                    <thead><tr><th>Key</th><th>Title</th><th>Status</th><th>Assignee</th><th>Priority</th><th class="text-end">Days Open</th></tr></thead>
+                    <tbody>
+                      <template x-for="it in (generatedReports.blocked_tasks || [])" :key="it.id">
+                        <tr class="table-danger">
+                          <td class="small fw-semibold" x-text="it.key"></td>
+                          <td x-text="it.title"></td>
+                          <td x-text="columnLabels[it.status] || it.status"></td>
+                          <td class="small" x-text="it.assignee"></td>
+                          <td class="text-capitalize" x-text="it.priority"></td>
+                          <td class="text-end" x-text="it.days_open"></td>
+                        </tr>
+                      </template>
+                      <tr x-show="!(generatedReports.blocked_tasks||[]).length">
+                        <td colspan="6" class="text-center text-muted py-4">No blocked tasks.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bug Trends -->
+            <div x-show="reportSection==='bugs'">
+              <div class="row g-3 mb-3">
+                <div class="col-md-4"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Total Bugs</div><div class="fs-4" x-text="generatedReports.bug_trends?.total_bugs||0"></div></div></div></div>
+                <div class="col-md-4"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Open</div><div class="fs-4 text-danger" x-text="generatedReports.bug_trends?.open_bugs||0"></div></div></div></div>
+                <div class="col-md-4"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Closed</div><div class="fs-4 text-success" x-text="generatedReports.bug_trends?.closed_bugs||0"></div></div></div></div>
+              </div>
+              <div class="row g-3">
+                <div class="col-lg-5">
+                  <div class="card shadow-sm h-100">
+                    <div class="card-header py-2 fw-semibold">Opened vs Closed by Week</div>
+                    <div class="card-body p-0">
+                      <table class="table table-sm mb-0">
+                        <thead><tr><th>Week</th><th class="text-end">Opened</th><th class="text-end">Closed</th></tr></thead>
+                        <tbody>
+                          <template x-for="w in (generatedReports.bug_trends?.by_week || [])" :key="w.week">
+                            <tr>
+                              <td x-text="w.week"></td>
+                              <td class="text-end" x-text="w.opened"></td>
+                              <td class="text-end text-success" x-text="w.closed"></td>
+                            </tr>
+                          </template>
+                          <tr x-show="!(generatedReports.bug_trends?.by_week||[]).length">
+                            <td colspan="3" class="text-center text-muted py-3">No bug trend data.</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-lg-7">
+                  <div class="card shadow-sm h-100">
+                    <div class="card-header py-2 fw-semibold">Recent Bugs</div>
+                    <div class="table-responsive">
+                      <table class="table table-sm mb-0">
+                        <thead><tr><th>Key</th><th>Title</th><th>Status</th><th>Priority</th><th>Assignee</th></tr></thead>
+                        <tbody>
+                          <template x-for="b in (generatedReports.bug_trends?.recent_bugs || [])" :key="b.id">
+                            <tr>
+                              <td class="small text-success fw-semibold" x-text="b.key"></td>
+                              <td x-text="b.title"></td>
+                              <td x-text="columnLabels[b.status] || b.status"></td>
+                              <td class="text-capitalize" x-text="b.priority"></td>
+                              <td class="small" x-text="b.assignee"></td>
+                            </tr>
+                          </template>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <div x-show="view==='account'">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <div class="card h-100"><div class="card-body">
+              <h3 class="h6">Profile</h3>
+              <p class="mb-1"><span class="text-muted">Name:</span> <span x-text="user?.name"></span></p>
+              <p class="mb-1"><span class="text-muted">Email:</span> <span x-text="user?.email"></span></p>
+              <p class="mb-2">
+                <span class="text-muted">Email verified:</span>
+                <span class="badge" :class="user?.email_verified ? 'text-bg-success' : 'text-bg-secondary'" x-text="user?.email_verified ? 'Yes' : 'No'"></span>
+              </p>
+              <button class="btn btn-sm btn-outline-secondary" x-show="!user?.email_verified" @click="resendVerification">Verify email now</button>
+            </div></div>
+          </div>
+          <div class="col-md-6">
+            <div class="card h-100"><div class="card-body">
+              <h3 class="h6">Change password</h3>
+              <form @submit.prevent="changePassword">
+                <div class="mb-2"><input class="form-control" type="password" placeholder="Current password" x-model="account.current_password" required /></div>
+                <div class="mb-2"><input class="form-control" type="password" placeholder="New password" x-model="account.new_password" minlength="6" required /></div>
+                <button class="btn btn-sm btn-success">Update password</button>
+              </form>
+            </div></div>
+          </div>
+          <div class="col-md-6">
+            <div class="card h-100"><div class="card-body">
+              <h3 class="h6">Two-factor authentication (MFA)</h3>
+              <p class="mb-2">
+                <span class="text-muted">Status:</span>
+                <span class="badge" :class="user?.mfa_enabled ? 'text-bg-success' : 'text-bg-secondary'" x-text="user?.mfa_enabled ? 'Enabled' : 'Disabled'"></span>
+              </p>
+              <template x-if="!user?.mfa_enabled">
+                <div>
+                  <button class="btn btn-sm btn-outline-success mb-2" @click="mfaSetup">Set up authenticator</button>
+                  <div x-show="mfa.secret">
+                    <p class="small mb-1">Add this secret to your authenticator app:</p>
+                    <code class="d-block mb-2" x-text="mfa.secret"></code>
+                    <p class="small text-muted mb-2" style="word-break:break-all" x-text="mfa.otpauth_url"></p>
+                    <div class="input-group input-group-sm" style="max-width:260px">
+                      <input class="form-control" inputmode="numeric" maxlength="6" placeholder="6-digit code" x-model="mfa.code" />
+                      <button class="btn btn-success" @click="mfaEnable">Enable</button>
+                    </div>
+                  </div>
+                </div>
+              </template>
+              <button class="btn btn-sm btn-outline-danger" x-show="user?.mfa_enabled" @click="mfaDisable">Disable MFA</button>
+            </div></div>
+          </div>
+        </div>
+        <p class="small text-success mt-3" x-text="authMsg"></p>
+        <p class="small text-danger" x-text="error"></p>
+      </div>
+
+      <div x-show="view==='admin' && isAdmin()">
+        <ul class="nav nav-tabs mb-3">
+          <li class="nav-item"><button class="nav-link" :class="adminTab==='orgs' && 'active'" @click="adminTab='orgs'; loadAdmin()">Organizations</button></li>
+          <li class="nav-item"><button class="nav-link" :class="adminTab==='users' && 'active'" @click="adminTab='users'; loadAdmin()">Users</button></li>
+          <li class="nav-item"><button class="nav-link" :class="adminTab==='teams' && 'active'" @click="adminTab='teams'; loadAdmin()">Teams</button></li>
+          <li class="nav-item"><button class="nav-link" :class="adminTab==='sm' && 'active'" @click="adminTab='sm'; loadAdmin()">Assign Scrum Masters</button></li>
+          <li class="nav-item"><button class="nav-link" :class="adminTab==='reports' && 'active'" @click="adminTab='reports'; loadAdmin()">Reports</button></li>
+        </ul>
+
+        <div x-show="adminTab==='orgs'">
+          <form class="row g-2 mb-3" @submit.prevent="adminCreateOrg">
+            <div class="col-md-4"><input class="form-control" placeholder="Organization name" x-model="adminOrg.name" required /></div>
+            <div class="col-md-5"><input class="form-control" placeholder="Description" x-model="adminOrg.description" /></div>
+            <div class="col-md-3"><button class="btn btn-success w-100">Create organization</button></div>
+          </form>
+          <div class="card"><table class="table mb-0">
+            <thead><tr><th>Name</th><th>Slug</th><th>Members</th><th>Projects</th></tr></thead>
+            <tbody>
+              <template x-for="o in adminOrgs" :key="o.id">
+                <tr>
+                  <td x-text="o.name"></td>
+                  <td x-text="o.slug"></td>
+                  <td x-text="(o.members||[]).length"></td>
+                  <td x-text="(o.projects||[]).length"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table></div>
+        </div>
+
+        <div x-show="adminTab==='users'">
+          <form class="row g-2 mb-3" @submit.prevent="adminCreateUser">
+            <div class="col-md-3"><input class="form-control" placeholder="Name" x-model="adminUser.name" required /></div>
+            <div class="col-md-3"><input class="form-control" type="email" placeholder="Email" x-model="adminUser.email" required /></div>
+            <div class="col-md-2"><input class="form-control" type="password" placeholder="Password" x-model="adminUser.password" required /></div>
+            <div class="col-md-2">
+              <select class="form-select" x-model="adminUser.system_role">
+                <option value="member">Member</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            <div class="col-md-2"><button class="btn btn-success w-100">Create user</button></div>
+          </form>
+          <div class="card"><table class="table mb-0">
+            <thead><tr><th>Name</th><th>Email</th><th>System role</th></tr></thead>
+            <tbody>
+              <template x-for="u in adminUsers" :key="u.id">
+                <tr>
+                  <td x-text="u.name"></td>
+                  <td x-text="u.email"></td>
+                  <td><span class="badge" :class="u.system_role==='admin' ? 'text-bg-warning' : 'text-bg-secondary'" x-text="u.system_role"></span></td>
+                </tr>
+              </template>
+            </tbody>
+          </table></div>
+        </div>
+
+        <div x-show="adminTab==='teams'">
+          <div class="row g-2 mb-3">
+            <div class="col-md-6">
+              <select class="form-select" x-model.number="adminOrgId" @change="loadOrgMembers">
+                <option value="0">Select organization</option>
+                <template x-for="o in adminOrgs" :key="o.id">
+                  <option :value="o.id" x-text="o.name"></option>
+                </template>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <form class="row g-2" @submit.prevent="adminAddOrgMember">
+                <div class="col-6"><input class="form-control" placeholder="Member email" x-model="adminTeam.email" required /></div>
+                <div class="col-4">
+                  <select class="form-select" x-model="adminTeam.role">
+                    <option value="developer">Developer</option>
+                    <option value="product_owner">Product Owner</option>
+                    <option value="scrum_master">Scrum Master</option>
+                    <option value="admin">Org Admin</option>
+                  </select>
+                </div>
+                <div class="col-2"><button class="btn btn-success w-100">Add</button></div>
+              </form>
+            </div>
+          </div>
+          <div class="card"><table class="table mb-0">
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr></thead>
+            <tbody>
+              <template x-for="m in adminOrgMembers" :key="m.id">
+                <tr>
+                  <td x-text="m.user?.name"></td>
+                  <td x-text="m.user?.email"></td>
+                  <td>
+                    <select class="form-select form-select-sm" x-model="m.role" @change="adminUpdateOrgMember(m)">
+                      <option value="developer">Developer</option>
+                      <option value="product_owner">Product Owner</option>
+                      <option value="scrum_master">Scrum Master</option>
+                      <option value="admin">Org Admin</option>
+                    </select>
+                  </td>
+                  <td><button class="btn btn-sm btn-outline-danger" @click="adminRemoveOrgMember(m.id)">Remove</button></td>
+                </tr>
+              </template>
+            </tbody>
+          </table></div>
+        </div>
+
+        <div x-show="adminTab==='sm'">
+          <form class="row g-2 mb-3" @submit.prevent="adminAssignSM">
+            <div class="col-md-5">
+              <select class="form-select" x-model.number="adminSM.project_id" required>
+                <option value="0">Select project</option>
+                <template x-for="p in projects" :key="p.id">
+                  <option :value="p.id" x-text="`${p.name} (${p.key})`"></option>
+                </template>
+              </select>
+            </div>
+            <div class="col-md-5"><input class="form-control" placeholder="User email" x-model="adminSM.email" required /></div>
+            <div class="col-md-2"><button class="btn btn-success w-100">Assign SM</button></div>
+          </form>
+          <p class="text-muted small">Assigns or promotes the user to Scrum Master on the selected project.</p>
+        </div>
+
+        <div x-show="adminTab==='reports'">
+          <div class="row g-3">
+            <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted small">Organizations</div><div class="fs-3" x-text="adminReport?.organizations ?? '—'"></div></div></div></div>
+            <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted small">Users</div><div class="fs-3" x-text="adminReport?.users ?? '—'"></div></div></div></div>
+            <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted small">Projects</div><div class="fs-3" x-text="adminReport?.projects ?? '—'"></div></div></div></div>
+            <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted small">Scrum Masters</div><div class="fs-3" x-text="adminReport?.scrum_masters ?? '—'"></div></div></div></div>
+          </div>
+          <div class="card mt-3"><div class="card-body">
+            <pre class="mb-0 small" x-text="JSON.stringify(adminReport, null, 2)"></pre>
+          </div></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Log work modal -->
+  <div class="modal fade" id="logWorkModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Log work</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-2">
+            <label class="form-label">Hours</label>
+            <input class="form-control" type="number" min="0.25" step="0.25" x-model.number="logForm.hours" />
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Description</label>
+            <input class="form-control" placeholder="What did you work on?" x-model="logForm.description" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-success" data-bs-dismiss="modal" @click="submitLogWork">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Load app + Alpine locally at end of body so login works even if CDNs are slow/blocked -->
+  <script src="/static/js/app.js?v=20260717e"></script>
+  <script defer src="/static/js/alpine.min.js"></script>
+</body>
+</html>

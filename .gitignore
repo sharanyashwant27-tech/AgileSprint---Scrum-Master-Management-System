@@ -1,0 +1,16 @@
+.DS_Store
+*.exe
+*.db
+*.db-journal
+agilesprint
+agilesprint.exe
+.idea/
+.vscode/
+*.log
+uploads/
+.gotmp/
+handlers_test.exe
+.env
+*.png
+.cursor/
+agent-transcripts/

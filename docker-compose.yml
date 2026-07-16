@@ -1,0 +1,149 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: agilesprint-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agile
+      POSTGRES_PASSWORD: agile
+      POSTGRES_DB: agilesprint
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agile -d agilesprint"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - agilesprint
+
+  redis:
+    image: redis:7-alpine
+    container_name: agilesprint-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - agilesprint
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: "1.1.0"
+        GO_VERSION: "1.26"
+    image: agilesprint/api:1.1.0
+    container_name: agilesprint-api
+    restart: unless-stopped
+    environment:
+      PORT: "8094"
+      DB_DRIVER: postgres
+      DATABASE_URL: postgres://agile:agile@postgres:5432/agilesprint?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: agilesprint-docker-secret
+      SEED_DATA: "true"
+      STATIC_DIR: /app/ui
+      DOCS_DIR: /app/docs
+      APP_BASE_URL: http://localhost
+      SMTP_HOST: mailhog
+      SMTP_PORT: "1025"
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      SMTP_FROM: AgileSprint <noreply@agilesprint.local>
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailhog:
+        condition: service_started
+    expose:
+      - "8094"
+    ports:
+      - "8094:8094"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8094/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+    networks:
+      - agilesprint
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: agilesprint-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - agilesprint
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: agilesprint-mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # Web UI
+    networks:
+      - agilesprint
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: agilesprint-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - agilesprint
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    container_name: agilesprint-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - agilesprint
+
+networks:
+  agilesprint:
+    driver: bridge
+
+volumes:
+  pgdata:
+  promdata:
+  grafanadata:

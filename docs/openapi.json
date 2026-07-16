@@ -1,0 +1,327 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "AgileSprint API",
+    "description": "Scrum Master Management System API. Clean REST surface plus nested resource routes.",
+    "version": "1.0.0"
+  },
+  "servers": [{ "url": "http://localhost:8094/api/v1" }],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "parameters": {
+      "ProjectIDQuery": {
+        "name": "project_id",
+        "in": "query",
+        "required": true,
+        "schema": { "type": "integer" },
+        "description": "Also accepted via X-Project-ID header or JSON body project_id"
+      }
+    }
+  },
+  "security": [{ "BearerAuth": [] }],
+  "paths": {
+    "/login": {
+      "post": {
+        "tags": ["auth"],
+        "security": [],
+        "summary": "Login",
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/register": {
+      "post": {
+        "tags": ["auth"],
+        "security": [],
+        "summary": "Register",
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": ["auth"],
+        "security": [],
+        "summary": "Register (alias)",
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["auth"],
+        "security": [],
+        "summary": "Login (alias)",
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["auth"],
+        "summary": "Current user",
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/dashboard": {
+      "get": {
+        "tags": ["dashboard"],
+        "summary": "Project dashboard snapshot",
+        "parameters": [{ "$ref": "#/components/parameters/ProjectIDQuery" }],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/projects": {
+      "get": {
+        "tags": ["projects"],
+        "summary": "List projects",
+        "responses": { "200": { "description": "OK" } }
+      },
+      "post": {
+        "tags": ["projects"],
+        "summary": "Create project",
+        "description": "Body requires organization_id and name",
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/backlog": {
+      "get": {
+        "tags": ["backlog"],
+        "summary": "Product backlog",
+        "parameters": [{ "$ref": "#/components/parameters/ProjectIDQuery" }],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/story": {
+      "post": {
+        "tags": ["stories"],
+        "summary": "Create story",
+        "description": "Body requires project_id and title",
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/story/{id}": {
+      "put": {
+        "tags": ["stories"],
+        "summary": "Update story",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      },
+      "delete": {
+        "tags": ["stories"],
+        "summary": "Delete story",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/sprint": {
+      "post": {
+        "tags": ["sprints"],
+        "summary": "Create sprint",
+        "description": "Body requires project_id and name",
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/board": {
+      "get": {
+        "tags": ["boards"],
+        "summary": "Sprint board",
+        "parameters": [
+          { "$ref": "#/components/parameters/ProjectIDQuery" },
+          { "name": "sprint_id", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/task": {
+      "post": {
+        "tags": ["tasks"],
+        "summary": "Create task",
+        "description": "Body requires project_id and title",
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/task/{id}": {
+      "put": {
+        "tags": ["tasks"],
+        "summary": "Update task",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/standup": {
+      "post": {
+        "tags": ["standups"],
+        "summary": "Create daily standup",
+        "description": "Body requires project_id",
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/retro": {
+      "post": {
+        "tags": ["retrospectives"],
+        "summary": "Create sprint retrospective",
+        "description": "Body requires sprint_id",
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/reports": {
+      "get": {
+        "tags": ["reports"],
+        "summary": "Generate project reports",
+        "parameters": [
+          { "$ref": "#/components/parameters/ProjectIDQuery" },
+          { "name": "sprint_id", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/projects/{projectID}/health": {
+      "get": {
+        "tags": ["advanced"],
+        "summary": "Sprint health score",
+        "parameters": [
+          { "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/projects/{projectID}/ai/summary": {
+      "get": { "tags": ["advanced"], "summary": "AI sprint summary", "parameters": [{ "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "OK" } } }
+    },
+    "/projects/{projectID}/ai/estimate": {
+      "post": { "tags": ["advanced"], "summary": "AI story estimation", "parameters": [{ "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "OK" } } }
+    },
+    "/projects/{projectID}/ai/risks": {
+      "get": { "tags": ["advanced"], "summary": "AI risk detection", "parameters": [{ "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "OK" } } }
+    },
+    "/projects/{projectID}/calendar": {
+      "get": { "tags": ["advanced"], "summary": "Project calendar events", "parameters": [{ "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "OK" } } }
+    },
+    "/projects/{projectID}/calendar.ics": {
+      "get": { "tags": ["advanced"], "summary": "iCal feed", "parameters": [{ "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "text/calendar" } } }
+    },
+    "/projects/{projectID}/integrations": {
+      "get": { "tags": ["advanced"], "summary": "Get Slack/Teams/email settings", "parameters": [{ "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "OK" } } },
+      "put": { "tags": ["advanced"], "summary": "Save integrations", "parameters": [{ "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "OK" } } }
+    },
+    "/projects/{projectID}/export.csv": {
+      "get": { "tags": ["advanced"], "summary": "CSV export", "parameters": [{ "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }, { "name": "kind", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "text/csv" } } }
+    },
+    "/projects/{projectID}/export.pdf": {
+      "get": { "tags": ["advanced"], "summary": "PDF export", "parameters": [{ "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }, { "name": "kind", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "application/pdf" } } }
+    },
+    "/projects/{projectID}/timeline": {
+      "get": { "tags": ["advanced"], "summary": "Activity timeline", "parameters": [{ "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "OK" } } }
+    },
+    "/rbac": {
+      "get": { "tags": ["advanced"], "summary": "Roles and permissions catalog", "responses": { "200": { "description": "OK" } } }
+    },
+    "/organizations": {
+      "get": {
+        "tags": ["organizations"],
+        "summary": "List organizations",
+        "responses": { "200": { "description": "OK" } }
+      },
+      "post": {
+        "tags": ["organizations"],
+        "summary": "Create organization",
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/projects/{projectID}/board": {
+      "get": {
+        "tags": ["boards"],
+        "summary": "Scrum/Kanban board (nested)",
+        "parameters": [
+          { "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "sprint_id", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/projects/{projectID}/backlog": {
+      "get": {
+        "tags": ["backlog"],
+        "summary": "Product backlog (nested)",
+        "parameters": [
+          { "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/projects/{projectID}/sprints": {
+      "get": {
+        "tags": ["sprints"],
+        "summary": "List sprints",
+        "parameters": [
+          { "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      },
+      "post": {
+        "tags": ["sprints"],
+        "summary": "Create sprint (nested)",
+        "parameters": [
+          { "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/projects/{projectID}/report": {
+      "get": {
+        "tags": ["reports"],
+        "summary": "Project report",
+        "parameters": [
+          { "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/projects/{projectID}/velocity": {
+      "get": {
+        "tags": ["charts"],
+        "summary": "Velocity chart data",
+        "parameters": [
+          { "name": "projectID", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/sprints/{sprintID}/burndown": {
+      "get": {
+        "tags": ["charts"],
+        "summary": "Burndown chart data",
+        "parameters": [
+          { "name": "sprintID", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "tags": ["notifications"],
+        "summary": "List notifications",
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/ws": {
+      "get": {
+        "tags": ["realtime"],
+        "summary": "WebSocket realtime events",
+        "parameters": [
+          { "name": "project_id", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": { "101": { "description": "Switching Protocols" } }
+      }
+    }
+  }
+}
